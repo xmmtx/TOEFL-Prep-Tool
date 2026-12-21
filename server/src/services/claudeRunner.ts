@@ -75,6 +75,7 @@ export const CLI_PERMISSIONS_SETTINGS = JSON.stringify({
       "Read(package-lock.json)",
       "Read(reference/**)",
       "Read(README.md)",
+      "Read(README.zh-CN.md)",
       "Read(README.zh-TW.md)",
       "Read(AGENTS.md)",
       "Read(LICENSE)",

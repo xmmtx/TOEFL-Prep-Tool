@@ -1,11 +1,11 @@
 # TOEFL Prep Tool
 
-**English** | [繁體中文](README.zh-TW.md)
+**English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-A practice app for the TOEFL iBT® test in the format ETS introduced in January 2026. It runs on your
-own computer and covers all four sections: timed Drills, exam-condition Simulations and full-length
-Full-Test Runs, with Speaking and Writing scored by AI and Reading and Listening scored from the
-answer key.
+A practice app for the TOEFL iBT® test in the format ETS introduced in January 2026. It runs locally
+by default, or can be self-hosted with Docker Compose, and covers all four sections: timed Drills,
+exam-condition Simulations and full-length Full-Test Runs, with Speaking and Writing scored by AI
+and Reading and Listening scored from the answer key.
 
 It is for test takers preparing on their own who want realistic practice and specific feedback: what
 cost each point, a rewrite of their own answer, and an estimate of where each section stands.
@@ -63,6 +63,13 @@ npm start
 
 Open <http://localhost:5173>. `npm start` builds the client first, so the first start takes a
 moment. The `.env` file must exist even if you leave it as copied.
+
+### Self-host with Docker Compose
+
+To run the app on your own server, follow [the Docker deployment guide](docs/deployment-docker.md).
+It covers the Compose setup, persistent storage, Alibaba Cloud ACR publishing and reverse-proxy
+configuration. The app has no accounts or per-user data isolation: anyone admitted by the shared
+proxy password uses the same Attempts, settings and recordings.
 
 **Just want a look first?** Run `npm run demo` to see every screen of the app (the Dashboard's Band
 Estimates, Score Reports with their Deductions marked, Full-Test Run reports) filled with three weeks
@@ -144,17 +151,18 @@ right for development and wrong in the middle of a Simulation.
 
 Provider prices change; your provider dashboards are the authority.
 
-## Your practice data stays on your machine
+## Your practice data stays where you host it
 
-The database (Attempts, scores, Targets), your recordings and your `.env` live under `data/` and the
-repo root, and git ignores all of them. A fresh clone has no database; the server creates an empty one
-on first start. When an update changes the database's shape, the server first saves a copy of it in
-`data/backups/` (the three most recent are kept). To start over, stop the server and delete
-`data/db.sqlite*`.
+For a local install, the database (Attempts, scores, Targets), recordings and `.env` live under
+`data/` and the repo root. A Docker Compose install stores app data in the persistent `toefl-data`
+volume instead. Git ignores local secrets and runtime data. A fresh install creates an empty database;
+before a database migration, the server saves a copy in `data/backups/` (the three most recent are
+kept). Back up the Compose volume separately; removing it deletes the hosted practice data.
 
 Scoring does send each Response, a recording or an essay, to the model providers you configured, and
-generation sends prompts to them. There is no account, no hosted server and no analytics, and the
-API answers only requests from your own machine
+generation sends prompts to them. There are no accounts or analytics. The API accepts only local
+requests by default; a self-hosted deployment must set `APP_PUBLIC_ORIGIN` and protect the entire
+site, including `/api/*`, with HTTPS and reverse-proxy authentication
 ([ADR 0012](docs/adr/0012-server-answers-only-local-requests.md)).
 
 ## The Set bank

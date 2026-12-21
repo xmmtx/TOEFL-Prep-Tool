@@ -1,8 +1,8 @@
 # TOEFL Prep Tool
 
-[English](README.md) | **繁體中文**
+[English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文**
 
-針對 ETS 在 2026 年 1 月推出的新制 TOEFL iBT® 所做的練習 App。它在你自己的電腦上執行，四個科目都涵蓋：計時的 Drill（單項練習）、比照考試條件的 Simulation（模擬考），以及四科連著做的 Full-Test Run（整回模考）。口說和寫作由 AI 評分，閱讀和聽力依答案評分。
+針對 ETS 在 2026 年 1 月推出的新制 TOEFL iBT® 所做的練習 App。預設在自己的電腦上執行，也可以用 Docker Compose 自行架設在伺服器上。四個科目都涵蓋：計時的 Drill（單項練習）、比照考試條件的 Simulation（模擬考），以及四科連著做的 Full-Test Run（整回模考）。口說和寫作由 AI 評分，閱讀和聽力依答案評分。
 
 適合自己準備考試、想要貼近實際考試的練習和具體回饋的人：每一分扣在哪裡、用你自己的答案改寫的示範，以及各科目前大概落在哪個級分。
 
@@ -57,6 +57,10 @@ npm start
 
 打開 <http://localhost:5173>。`npm start` 會先建置 client，所以第一次啟動要等一下。`.env` 這個檔案一定要存在，就算內容和複製來的一模一樣也沒關係。
 
+### 用 Docker Compose 自行架設
+
+要部署到自己的伺服器，請參考[Docker 部署說明](docs/deployment-docker.md)，裡面包含 Compose、持久化資料、阿里雲 ACR 發布，以及反向代理設定。本 App 沒有帳號或使用者資料隔離；通過共用代理密碼的人會共用所有 Attempt、設定和錄音。
+
 **只想先看看？** 執行 `npm run demo`，就能看到 App 的每個畫面（Dashboard 的 Band Estimate、標出 Deduction 的 Score Report、Full-Test Run 的報告），裡面填好了三週的虛構練習紀錄，不需要 API 金鑰，也不需要 CLI。它使用自己的暫存目錄和自己的 port，不會動到你的練習資料，詳見 [docs/demo-data.md](docs/demo-data.md)。
 
 **不用任何金鑰就能用的部分：** 閱讀和聽力的 Drill 與 Simulation，包含檢討和 Band Estimate；評分完全在你的電腦上進行。Build a Sentence 的 Drill 也可以。題庫內建四個科目的 Set（題組）。
@@ -103,11 +107,11 @@ App 裡的 Setup checklist 會顯示哪些已經就緒，以及少了哪一項�
 
 各家的價格會變動，請以你在各家後台看到的為準。
 
-## 你的練習資料留在你的電腦上
+## 練習資料保存在你的主機上
 
-資料庫（Attempt、分數、Target）、你的錄音和 `.env` 都放在 `data/` 和 repo 根目錄底下，git 會忽略這些檔案。剛 clone 下來的 repo 沒有資料庫；server 第一次啟動時會建立一個空的。當更新改變了資料庫的結構，server 會先在 `data/backups/` 存一份副本（保留最近三份）。想要重新開始，請停止 server 並刪除 `data/db.sqlite*`。
+本機安裝時，資料庫（Attempt、分數、Target）、錄音和 `.env` 放在 `data/` 與 repo 根目錄。Docker Compose 安裝則把 App 資料存在持久化的 `toefl-data` volume。Git 會忽略本機密鑰和執行資料。新安裝會建立空資料庫；資料庫遷移前，server 會先在 `data/backups/` 儲存副本（保留最近三份）。Docker volume 仍需另外備份；刪除 volume 就會刪除伺服器上的練習資料。
 
-評分時確實會把每個 Response（一段錄音或一篇文章）送到你所設定的模型供應商，產生 Set 時也會把 prompt 送給它們。除此之外沒有帳號、沒有代管的伺服器，也沒有任何使用分析；API 只回應來自你自己電腦的請求（[ADR 0012](docs/adr/0012-server-answers-only-local-requests.md)）。
+評分時會把每個 Response（一段錄音或一篇文章）送到你所設定的模型供應商，產生 Set 時也會把 prompt 送給它們。本 App 沒有帳號或使用分析。預設 API 只回應本機請求；自行架設時必須設定 `APP_PUBLIC_ORIGIN`，並以 HTTPS 和反向代理驗證保護整個網站（包含 `/api/*`）（[ADR 0012](docs/adr/0012-server-answers-only-local-requests.md)）。
 
 ## 題庫
 
