@@ -27,3 +27,5 @@ tmp/
 /data/audio/stimuli/spk-8d9ee619/
 /data/images/scenarios/spk-8d9ee619.webp
 /server/test/fixtures/ets-samples/
+
+/reference/

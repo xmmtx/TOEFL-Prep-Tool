@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { cx } from "./cx";
 
@@ -6,6 +7,7 @@ export type TopNavLink = { to: string; label: string; end?: boolean };
 type TopNavProps = {
   brand: string;
   links: TopNavLink[];
+  actions?: ReactNode;
 };
 
 /**
@@ -14,7 +16,7 @@ type TopNavProps = {
  * an accent rule under it (three signals, so never colour alone). Exam screens never render it;
  * use ExamShell there. Pages do not render this directly: AppNav owns the link list.
  */
-export function TopNav({ brand, links }: TopNavProps) {
+export function TopNav({ brand, links, actions }: TopNavProps) {
   return (
     <header className="border-b border-rule">
       <div className="mx-auto flex max-w-page flex-wrap items-center gap-x-8 px-gutter">
@@ -42,6 +44,7 @@ export function TopNav({ brand, links }: TopNavProps) {
             ))}
           </ul>
         </nav>
+        {actions && <div className="ml-auto shrink-0 py-2 sm:py-0">{actions}</div>}
       </div>
     </header>
   );

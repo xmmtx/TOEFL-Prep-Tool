@@ -13,6 +13,7 @@ import { useAttemptListArrival, useReturnPlace } from "../hooks/useAttemptListPl
 import { SECTION_ROUTES, usePracticeData } from "../hooks/usePracticeData";
 import { useProviderStatus } from "../hooks/useProviderStatus";
 import { getStatsSettings, getStatsSummary, putStatsSettings } from "../lib/api";
+import { useT } from "../lib/locale";
 import { followWhilePageLoads } from "../lib/followIntoView";
 import { requestErrorMessage } from "../lib/requestError";
 import { Button } from "../ui/Button";
@@ -45,6 +46,7 @@ const FIRST_RUN_LEDE =
  * unattempted Sets, Full-Test Runs and recent Attempts.
  */
 export default function Dashboard() {
+  const t = useT();
   const [summary, setSummary] = useState<StatsSummaryVM | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [settings, setSettings] = useState<StatsSettingsVM | null>(null);
@@ -172,7 +174,7 @@ export default function Dashboard() {
 
   return (
     <PageShell>
-      <PageHeader title="Practice" lede={firstRun ? FIRST_RUN_LEDE : LEDE} actions={<Button onClick={() => setGenerateOpen(true)}>Generate Sets</Button>} />
+      <PageHeader title={t("practice")} lede={firstRun ? FIRST_RUN_LEDE : LEDE} actions={<Button onClick={() => setGenerateOpen(true)}>{t("generateSets")}</Button>} />
 
       <div className="space-y-12">
         {providerStatus && <ProviderNotice providers={providerStatus.providers} />}
@@ -214,7 +216,7 @@ export default function Dashboard() {
         <section aria-labelledby="bands-heading" className="space-y-4">
           <SectionHeader
             id="bands-heading"
-            title="Sections"
+            title={t("sections")}
             description={
               firstRun
                 ? "Each section gets a band once its Simulation is scored. The Overall band appears when all four have one."

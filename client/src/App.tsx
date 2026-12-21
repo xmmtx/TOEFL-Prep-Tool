@@ -4,6 +4,7 @@ import AppErrorBoundary, { PageErrorScreen } from "./components/AppErrorBoundary
 import LeaveGuardHost from "./components/LeaveGuardHost";
 import RouteFallback from "./components/RouteFallback";
 import { SetupStatusProvider } from "./components/setup/SetupStatusProvider";
+import { LocaleProvider } from "./lib/locale";
 import { noteDocumentEntry, useForgetLeftPlaces } from "./hooks/useAttemptListPlace";
 import NotFound from "./pages/NotFound";
 import { documentTitle, sectionParamLabel, useRouteDocumentTitle, type RouteHandle } from "./routeTitle";
@@ -103,13 +104,15 @@ function AppRoot() {
   useForgetLeftPlaces();
   return (
     <AppErrorBoundary>
-      <LeaveGuardHost>
-        <SetupStatusProvider>
-          <Suspense fallback={<RouteFallback />}>
-            <Outlet />
-          </Suspense>
-        </SetupStatusProvider>
-      </LeaveGuardHost>
+      <LocaleProvider>
+        <LeaveGuardHost>
+          <SetupStatusProvider>
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
+          </SetupStatusProvider>
+        </LeaveGuardHost>
+      </LocaleProvider>
     </AppErrorBoundary>
   );
 }
