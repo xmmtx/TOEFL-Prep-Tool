@@ -9,6 +9,7 @@ import {
   readReasoningConfig,
   readRouteTimeoutConfig,
   readDataDir,
+  readPublicOrigin,
   readShutdownConfig,
   readTtsConcurrency,
 } from "../src/lib/config.js";
@@ -32,6 +33,19 @@ describe("readTtsConcurrency", () => {
     // would hide the mistake behind a working render.
     expect(() => readTtsConcurrency({ TTS_CONCURRENCY: value })).toThrow("TTS_CONCURRENCY");
   });
+});
+
+describe("readPublicOrigin", () => {
+  it("is unset by default and accepts one HTTPS origin", () => {
+    expect(readPublicOrigin({})).toBeUndefined();
+    expect(readPublicOrigin({ APP_PUBLIC_ORIGIN: "https://practice.example.com" })?.origin)
+      .toBe("https://practice.example.com");
+  });
+
+  it.each(["", "http://practice.example.com", "https://practice.example.com/path", "https://user:pass@example.com"])(
+    "rejects an unsafe public origin %s",
+    (value) => expect(() => readPublicOrigin({ APP_PUBLIC_ORIGIN: value })).toThrow("APP_PUBLIC_ORIGIN"),
+  );
 });
 
 describe("readAttemptSupervisorConfig", () => {

@@ -30,7 +30,6 @@ const UPLOAD_PATHS = [
 ];
 
 const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
-const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function isLocalOrigin(origin: string): boolean {
@@ -40,7 +39,12 @@ function isLocalOrigin(origin: string): boolean {
   } catch {
     return false;
   }
-  return (url.protocol === "http:" || url.protocol === "https:") && LOCAL_HOSTNAMES.has(url.hostname);
+  return (url.protocol === "http:" || url.protocol === "https:") &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]");
+}
+
+function isAllowedHost(host: string, publicOrigin?: URL): boolean {
+  return LOCAL_HOST.test(host) || host.toLowerCase() === publicOrigin?.host.toLowerCase();
 }
 
 function mediaType(c: Context): string | undefined {
@@ -60,19 +64,23 @@ const uploadLimit = bodyLimit({
   onError: (c) => refuse(c, 413, `recording is larger than ${UPLOAD_BODY_LIMIT_BYTES / (1024 * 1024)} MB`),
 });
 
-export function localRequestGuard(): MiddlewareHandler {
+export function localRequestGuard(publicOrigin?: URL): MiddlewareHandler {
   return async (c, next) => {
-    // node-server builds the URL from the Host header, except for an absolute-form request line,
-    // so both are checked.
+    // Keep the loopback default. A deployment can additionally allow exactly one HTTPS origin,
+    // while the reverse proxy remains responsible for authentication and the public port stays closed.
     const host = c.req.header("host");
-    if ((host !== undefined && !LOCAL_HOST.test(host)) || !LOCAL_HOSTNAMES.has(new URL(c.req.url).hostname)) {
-      return refuse(c, 403, "this server only answers requests addressed to localhost (Host header)");
+    const requestUrl = new URL(c.req.url);
+    if (
+      (host !== undefined && !isAllowedHost(host, publicOrigin)) ||
+      !isAllowedHost(requestUrl.host, publicOrigin)
+    ) {
+      return refuse(c, 403, "this server does not accept this Host header");
     }
 
     if (READ_METHODS.has(c.req.method)) return next();
 
     const origin = c.req.header("origin");
-    if (origin !== undefined && !isLocalOrigin(origin)) {
+    if (origin !== undefined && !isLocalOrigin(origin) && origin !== publicOrigin?.origin) {
       return refuse(c, 403, "cross-origin requests are not accepted");
     }
 

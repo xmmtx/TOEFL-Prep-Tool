@@ -7,9 +7,9 @@ import { app as composedApp } from "../src/index.js";
 // by this repo's Vite server. Any other web page the User has open can also reach 127.0.0.1, so
 // the guard has to refuse what a browser lets a foreign page send without a CORS preflight.
 
-function guardedApp() {
+function guardedApp(publicOrigin?: URL) {
   const app = new Hono();
-  app.use("/api/*", localRequestGuard());
+  app.use("/api/*", localRequestGuard(publicOrigin));
   app.get("/api/thing", (c) => c.json({ ok: true }));
   app.post("/api/attempts", async (c) => c.json({ received: await c.req.json() }, 201));
   app.post("/api/attempts/:id/flag", (c) => c.json({ flagged: c.req.param("id") }));
@@ -56,6 +56,12 @@ describe("Host", () => {
     expect((await guardedApp().request("/api/thing")).status).toBe(200);
     expect((await guardedApp().request("http://attacker.example/api/thing")).status).toBe(403);
   });
+
+  it("allows only the explicitly configured public host in addition to loopback", async () => {
+    const app = guardedApp(new URL("https://practice.example.com"));
+    expect((await app.request("/api/thing", { headers: { Host: "practice.example.com" } })).status).toBe(200);
+    expect((await app.request("/api/thing", { headers: { Host: "other.example.com" } })).status).toBe(403);
+  });
 });
 
 describe("Origin on state-changing requests", () => {
@@ -96,6 +102,23 @@ describe("Origin on state-changing requests", () => {
       headers: { Host: "localhost:5173", Origin: "http://evil.example" },
     });
     expect(res.status).toBe(200);
+  });
+
+  it("allows only the configured public Origin for a deployment", async () => {
+    const app = guardedApp(new URL("https://practice.example.com"));
+    const accepted = await app.request("/api/attempts", {
+      method: "POST",
+      headers: { Host: "practice.example.com", Origin: "https://practice.example.com", "Content-Type": "application/json" },
+      body: JSON_BODY,
+    });
+    expect(accepted.status).toBe(201);
+
+    const refused = await app.request("/api/attempts", {
+      method: "POST",
+      headers: { Host: "practice.example.com", Origin: "https://attacker.example", "Content-Type": "application/json" },
+      body: JSON_BODY,
+    });
+    expect(refused.status).toBe(403);
   });
 });
 

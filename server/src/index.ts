@@ -177,7 +177,7 @@ export function jobFamilyShutdown(
 
 export const app = new Hono();
 // First, so it runs in front of every route registered below.
-app.use("/api/*", localRequestGuard());
+app.use("/api/*", localRequestGuard(config.publicOrigin));
 app.get("/api/health", (c) => c.json({ ok: true }));
 let executionOwner: ExecutionOwner | undefined;
 app.get("/api/ready", (c) => {

@@ -304,8 +304,33 @@ export function readDataDir(
   return dataDir;
 }
 
+export function readPublicOrigin(env: Readonly<Record<string, string | undefined>>): URL | undefined {
+  const raw = env.APP_PUBLIC_ORIGIN;
+  if (raw === undefined) return undefined;
+  if (raw.trim().length === 0) throw new Error("APP_PUBLIC_ORIGIN must not be blank");
+
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("APP_PUBLIC_ORIGIN must be an HTTPS origin without a path");
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username.length > 0 ||
+    url.password.length > 0 ||
+    url.pathname !== "/" ||
+    url.search.length > 0 ||
+    url.hash.length > 0
+  ) {
+    throw new Error("APP_PUBLIC_ORIGIN must be an HTTPS origin without a path");
+  }
+  return url;
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 8787),
+  publicOrigin: readPublicOrigin(process.env),
   projectRoot,
   // TOEFL_DATA_DIR redirects every read and write of the question bank, stimulus audio, recorded
   // responses and db.sqlite; the test suite points it at a scratch copy (server/test/setup-env.ts).

@@ -29,7 +29,7 @@ export const SCRUBBED_PREFIXES = [
 ] as const;
 
 /** Deleted outright: settings whose names share no prefix family. */
-export const SCRUBBED_NAMES = ["PORT"] as const;
+export const SCRUBBED_NAMES = ["PORT", "APP_PUBLIC_ORIGIN"] as const;
 
 /**
  * Set to a fixed value after scrubbing.

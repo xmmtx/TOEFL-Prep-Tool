@@ -15,12 +15,16 @@ Hono parses a JSON body whatever its declared Content-Type, so the content type 
 ## Decision
 
 The server binds `127.0.0.1` only, and one middleware, `localRequestGuard`
-(`server/src/lib/localRequestGuard.ts`), runs in front of every `/api/*` route:
+(`server/src/lib/localRequestGuard.ts`), runs in front of every `/api/*` route. By default it accepts
+only loopback Host and Origin values. A reverse-proxy deployment may set `APP_PUBLIC_ORIGIN` to one
+HTTPS origin; that exact Host and state-changing Origin are then additionally accepted. The proxy
+must authenticate every path, including `/api/*`, and the application port must not be exposed
+directly to the public network.
 
-- **Host** must be `localhost`, `127.0.0.1` or `[::1]`, on any port. A DNS-rebinding page sends its
-  own name as Host, so this stops it reading responses.
-- **Origin**, on a state-changing request, must be a loopback origin when present. Browsers attach
-  it to every cross-origin POST.
+- **Host** must be loopback or the configured public host. A DNS-rebinding page's unrelated name is
+  refused, so it cannot read responses.
+- **Origin**, on a state-changing request, must be loopback or exactly the configured public origin
+  when present. Browsers attach it to every cross-origin POST.
 - **Content-Type**: a body on a JSON route must be `application/json`, and an upload
   `multipart/form-data`, compared on the media type.
 - **Uploads** are capped at 25 MB on the wire, before a handler buffers them.
@@ -37,8 +41,9 @@ server sees the browser's own Host and Origin.
 
 ## Consequences
 
-The app works only from the machine it runs on. Serving it to another device on the network, or
-behind a reverse proxy with its own Host, is unsupported; doing so needs a deliberate change to the
-guard and a decision about authentication.
+Without `APP_PUBLIC_ORIGIN`, the app works only from the machine it runs on. A reverse-proxy
+deployment is supported only when the operator sets its HTTPS origin, protects the whole app with
+authentication, and keeps the published application port private. The origin allow-list is not
+authentication and does not provide per-user data isolation.
 
 Pinned by `server/test/localRequestGuard.test.ts`.

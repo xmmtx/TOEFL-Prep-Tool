@@ -1,0 +1,25 @@
+name: toefl-prep-tool
+
+services:
+  app:
+    image: ${ACR_IMAGE:-toefl-prep-tool:local}
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      PREVIEW_HOST: 0.0.0.0
+      TOEFL_DATA_DIR: /app/data
+      APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN in .env to your HTTPS domain}
+    ports:
+      - "127.0.0.1:${APP_PORT:-5180}:5173"
+    volumes:
+      - toefl-data:/app/data
+    stop_grace_period: 45s
+
+volumes:
+  toefl-data:
