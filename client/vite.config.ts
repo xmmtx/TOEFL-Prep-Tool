@@ -21,8 +21,31 @@ function apiPort(): string {
 // sees the browser's own Host and Origin, which is what its local-only guard checks.
 const proxy = { "/api": { target: `http://127.0.0.1:${apiPort()}` } };
 
+function previewAllowedHosts(): string[] {
+  const hosts = new Set(["localhost", "127.0.0.1", "::1"]);
+
+  for (const value of [process.env.PREVIEW_ALLOWED_HOSTS, process.env.APP_PUBLIC_ORIGIN]) {
+    if (!value) continue;
+
+    for (const host of value.split(",")) {
+      try {
+        hosts.add(new URL(host.trim()).hostname);
+      } catch {
+        const trimmed = host.trim();
+        if (trimmed) hosts.add(trimmed);
+      }
+    }
+  }
+
+  return [...hosts];
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { proxy },
-  preview: { host: process.env.PREVIEW_HOST ?? "localhost", proxy },
+  preview: {
+    host: process.env.PREVIEW_HOST ?? "localhost",
+    allowedHosts: previewAllowedHosts(),
+    proxy,
+  },
 });
