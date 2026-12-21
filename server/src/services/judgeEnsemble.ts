@@ -402,14 +402,16 @@ export function admit(
 // ---------------------------------------------------------------------------------------------
 
 export type JudgeName = "gemini" | "openai";
-export type OpenAiJudgeProvider = "codex" | "openai-http";
-type JudgeProvider = "gemini-http" | OpenAiJudgeProvider;
+export type DeepSeekJudgeProvider = "deepseek-http" | "codex";
+type JudgeProvider = "gemini-http" | "openai-http" | "qwen-http" | DeepSeekJudgeProvider;
 
 export type JudgeFanOut<V> = {
   fulfilled: Array<{ judge: JudgeName; value: V }>;
   judgesFailed: JudgeName[];
-  // The provenance arbitration may see: the provider of a fulfilled OpenAI Judge, never of Gemini.
-  openaiJudgeProvider: OpenAiJudgeProvider | undefined;
+  // The provenance arbitration may see the provider of a fulfilled DeepSeek Judge, never Qwen.
+  deepseekJudgeProvider: DeepSeekJudgeProvider | undefined;
+  /** @deprecated Compatibility for old adapters; new runs use deepseekJudgeProvider. */
+  openaiJudgeProvider: "codex" | "openai-http" | undefined;
 };
 
 function logJudgeFailure(judge: JudgeName, reason: unknown): void {
@@ -420,8 +422,8 @@ function logJudgeFailure(judge: JudgeName, reason: unknown): void {
   console.error(`judge ${judge} failed (${status})`);
 }
 
-function openAiProvider(judge: JudgeName, provider: JudgeProvider): OpenAiJudgeProvider | undefined {
-  return judge === "openai" && (provider === "codex" || provider === "openai-http") ? provider : undefined;
+function deepSeekProvider(judge: JudgeName, provider: JudgeProvider): DeepSeekJudgeProvider | undefined {
+  return judge === "openai" && (provider === "codex" || provider === "deepseek-http") ? provider : undefined;
 }
 
 /**
@@ -437,10 +439,10 @@ export async function runJudges<V extends { provider: JudgeProvider }>(
   callJudge: (judge: JudgeName) => Promise<V>,
   ctx: { onProgress?: OnScoringProgress; signal?: AbortSignal } = {},
 ): Promise<JudgeFanOut<V>> {
-  const judges = ["gemini", "openai"] as const;
+  const judges = ["openai", "gemini"] as const;
   const done: JudgeName[] = [];
   const failed: JudgeName[] = [];
-  let openaiJudgeProvider: OpenAiJudgeProvider | undefined;
+  let deepseekJudgeProvider: DeepSeekJudgeProvider | undefined;
   const report = (progress: ScoringProgress): void => {
     try {
       ctx.onProgress?.(progress);
@@ -453,7 +455,7 @@ export async function runJudges<V extends { provider: JudgeProvider }>(
     detail: {
       judgesDone: [...done],
       judgesFailed: [...failed],
-      ...(openaiJudgeProvider ? { openaiJudgeProvider } : {}),
+      ...(deepseekJudgeProvider ? { deepseekJudgeProvider } : {}),
     },
   });
 
@@ -468,7 +470,7 @@ export async function runJudges<V extends { provider: JudgeProvider }>(
       throw err;
     }
     done.push(judge);
-    openaiJudgeProvider = openAiProvider(judge, value.provider) ?? openaiJudgeProvider;
+    deepseekJudgeProvider = deepSeekProvider(judge, value.provider) ?? deepseekJudgeProvider;
     reportTally();
     return value;
   }));
@@ -482,7 +484,12 @@ export async function runJudges<V extends { provider: JudgeProvider }>(
     s.status === "fulfilled" ? [{ judge: judges[i], value: s.value }] : []
   );
   const judgesFailed = judges.filter((_, i) => settled[i].status === "rejected");
-  return { fulfilled, judgesFailed, openaiJudgeProvider };
+  return {
+    fulfilled,
+    judgesFailed,
+    deepseekJudgeProvider,
+    openaiJudgeProvider: deepseekJudgeProvider === "deepseek-http" ? "openai-http" : deepseekJudgeProvider,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -39,6 +39,7 @@ import {
   providerResultFromExecution,
 } from "./providerExecutor.js";
 import type { ReasoningFamily } from "./contracts.js";
+import { DeepSeekCallError, requestDeepSeekJson, type DeepSeekJsonRequest } from "../deepseekClient.js";
 import {
   captureSkillTaskDescriptor,
   composeCapturedCodexSkillPromptAsync,
@@ -111,6 +112,8 @@ export interface SkillRouteDeps {
   readonly providerState?: ProviderState;
   readonly runClaude?: typeof productionRunClaude;
   readonly runCodex?: typeof productionRunCodex;
+  readonly runDeepSeek?: <T>(request: DeepSeekJsonRequest<T>) => Promise<{ readonly value: T; readonly model: string }>;
+  readonly deepseekFirst?: boolean;
   readonly onLog?: ReasoningRouteLogger;
   readonly now?: () => number;
 }
@@ -663,7 +666,7 @@ async function runHttp<T>(
 export async function runSkillTask<T>(
   request: SkillTaskRequest<T>,
   deps: SkillRouteDeps = {}
-): Promise<RouteResult<T, "claude" | "codex">> {
+): Promise<RouteResult<T, "claude" | "codex" | "deepseek-http">> {
   // The canonical descriptor names the skill sources the Codex leg packages; an unsupported
   // task/context throws here, before any route row or provider is touched.
   const skill = captureSkillTaskDescriptor(request.task);
@@ -671,6 +674,8 @@ export async function runSkillTask<T>(
     providerState = productionProviderState,
     runClaude = productionRunClaude,
     runCodex = productionRunCodex,
+    runDeepSeek = requestDeepSeekJson,
+    deepseekFirst = Boolean(config.deepseekKey),
     onLog: logger = productionLog,
     now = () => performance.now(),
   } = deps;
@@ -684,6 +689,9 @@ export async function runSkillTask<T>(
   const codexBudgetMs = family === "generation"
     ? config.codexGenerationRouteTimeoutMs
     : config.codexRouteTimeoutMs;
+  const deepseekBudgetMs = family === "generation"
+    ? config.deepseekGenerationRouteTimeoutMs
+    : config.deepseekRouteTimeoutMs;
   const execution = (budgetMs: number) => ({
     family,
     operation: skill.task,
@@ -699,6 +707,53 @@ export async function runSkillTask<T>(
   return withModelCallRoute({ operation: skill.task, family, queuedAtMs: Date.now(), now: () => Date.now() }, async () => {
     if (request.signal?.aborted) {
       return routeCancelled(cancellationReasonOf(request), attempts);
+    }
+
+    if (deepseekFirst) {
+      const queuedAt = now();
+      emit(request.onEvent, { state: "running", provider: "deepseek-http" });
+      logRoute(logger, {
+        state: "running",
+        provider: "deepseek-http",
+        model: config.deepseekModel,
+        queueDurationMs: 0,
+      });
+      const deadline = AbortSignal.timeout(deepseekBudgetMs);
+      const signal = request.signal ? AbortSignal.any([request.signal, deadline]) : deadline;
+      let deepseek: ProviderResult<T, "deepseek-http">;
+      try {
+        const prompt = await composeCapturedCodexSkillPromptAsync(skill, request.prompt);
+        const result = await runDeepSeek({
+          prompt,
+          jsonSchema: request.jsonSchema,
+          parse: request.parse,
+          route: "skill-task",
+          model: config.deepseekModel,
+          signal,
+        });
+        deepseek = { ok: true, value: result.value, provider: "deepseek-http" };
+      } catch (error) {
+        const kind = error instanceof DeepSeekCallError
+          ? error.kind
+          : signal.aborted
+            ? "timeout"
+            : "application";
+        deepseek = {
+          ok: false,
+          failure: { provider: "deepseek-http", kind, source: "call" },
+        };
+      }
+      logResult(logger, deepseek, 0, elapsedMs(queuedAt, now()), config.deepseekModel);
+      if (deepseek.ok) return routeSuccess(deepseek.value, "deepseek-http", attempts);
+      if (request.signal?.aborted) return routeCancelled(cancellationReasonOf(request), attempts);
+      const deepseekKind = recordFailure(attempts, deepseek);
+      if (!fallbackEligible(deepseekKind)) return routeFailure(attempts);
+      reportFallback(
+        request.onEvent,
+        logger,
+        { state: "fallback", provider: "claude", fallbackFrom: "deepseek-http", failureKind: deepseekKind },
+        config.claudeCliModel,
+      );
     }
 
     const claudeTranscripts = transcriptCollector();

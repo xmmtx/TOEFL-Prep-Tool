@@ -276,6 +276,60 @@ export function readAttemptSupervisorConfig(env: Readonly<Record<string, string 
   return { attemptTerminationGraceMs };
 }
 
+function readApiOrigin(
+  env: Readonly<Record<string, string | undefined>>,
+  variable: string,
+  fallback: string,
+): string {
+  const raw = readNonBlank(env, variable, fallback);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${variable} must be an HTTPS origin without a path`);
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username.length > 0 ||
+    url.password.length > 0 ||
+    url.pathname !== "/" ||
+    url.search.length > 0 ||
+    url.hash.length > 0
+  ) {
+    throw new Error(`${variable} must be an HTTPS origin without a path`);
+  }
+  return url.origin;
+}
+
+function readOptionalCredential(
+  env: Readonly<Record<string, string | undefined>>,
+  variable: string,
+): string | undefined {
+  const value = env[variable];
+  return value === undefined || value.trim().length === 0 ? undefined : value.trim();
+}
+
+export function readModelProviderConfig(env: Readonly<Record<string, string | undefined>>) {
+  return {
+    deepseekKey: readOptionalCredential(env, "DEEPSEEK_API_KEY"),
+    deepseekBaseUrl: readApiOrigin(env, "DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+    deepseekModel: readNonBlank(env, "DEEPSEEK_MODEL", "deepseek-flash"),
+    qwenKey: readOptionalCredential(env, "QWEN_API_KEY"),
+    qwenBaseUrl: readApiOrigin(env, "QWEN_BASE_URL", "https://dashscope.aliyuncs.com"),
+    qwenJudgeModel: readNonBlank(env, "QWEN_JUDGE_MODEL", "qwen3.8-flash"),
+    qwenOmniModel: readNonBlank(env, "QWEN_OMNI_MODEL", "qwen3.8-omni-flash"),
+    qwenAudioUnderstandingModel: readNonBlank(
+      env,
+      "QWEN_AUDIO_UNDERSTANDING_MODEL",
+      "qwen-audio-3.1-understanding",
+    ),
+    qwenTtsModel: readNonBlank(env, "QWEN_TTS_MODEL", "qwen-audio-3.1-tts-next"),
+    qwenImageModel: readNonBlank(env, "QWEN_IMAGE_MODEL", "qwen-image-3.0-pro"),
+    deepseekRouteTimeoutMs: readPositiveIntMs(env, "DEEPSEEK_ROUTE_TIMEOUT_MS", 300_000),
+    deepseekGenerationRouteTimeoutMs: readPositiveIntMs(env, "DEEPSEEK_GENERATION_ROUTE_TIMEOUT_MS", 900_000),
+  };
+}
+
 // The one resolver for the data directory. It takes `env` so it can refuse to hand a test run the real
 // question bank: the server suite's setup points TOEFL_DATA_DIR at a scratch copy, but a test file run
 // from the repo root finds no vitest config, skips that setup, and would publish fixtures into live
@@ -344,6 +398,7 @@ export const config = {
   openaiAudioJudgeModel: process.env.OPENAI_AUDIO_JUDGE_MODEL ?? "gpt-audio-1.5",
   // Blank is a boot failure rather than an empty model id spliced into the request URL.
   geminiTtsModel: readNonBlank(process.env, "GEMINI_TTS_MODEL", "gemini-3.1-flash-tts-preview"),
+  ...readModelProviderConfig(process.env),
   modelCallRetentionDays: readModelCallRetentionDays(process.env),
   ttsConcurrency: readTtsConcurrency(process.env),
   ...readReasoningConfig(process.env),

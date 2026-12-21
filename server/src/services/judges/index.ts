@@ -14,12 +14,13 @@ import { composeJudgePrompt } from "./prompts.js";
 // generationConfig/response_format are fixed per route and derivable from it, while the prompt is
 // what the model actually saw — and it keeps an HTTP row readable next to a CLI one.
 import { recordHttpModelCall } from "../modelCallLog.js";
+import { DeepSeekCallError, requestDeepSeekJson } from "../deepseekClient.js";
 
 export { composeJudgePrompt };
 
 export type JudgeFailureHint = "audio-structural";
 
-export type JudgeLabel = "gemini" | "openai" | "gemini-vision";
+export type JudgeLabel = "gemini" | "openai" | "deepseek" | "qwen" | "gemini-vision";
 /** An HTTP status from the provider, or why no usable report came back. */
 export type JudgeStatus = number | "config" | "invalid-json" | "unavailable";
 
@@ -69,7 +70,7 @@ type JudgeInput = {
 
 export type EssayJudgeResult = {
   report: JudgeReport;
-  provider: "gemini-http" | "codex" | "openai-http";
+  provider: "deepseek-http" | "qwen-http" | "codex" | "openai-http" | "gemini-http";
 };
 
 /** Test seams; each one defaults to the production implementation. */
@@ -86,8 +87,7 @@ type HttpReportRequest = (
 ) => Promise<JudgeReport>;
 
 /**
- * Scores one essay with one Judge. Gemini is called over HTTP; OpenAI goes through the OpenAI text
- * route (Codex CLI, then HTTP). Each HTTP call retries a 429/5xx and gets one JSON repair. Throws
+ * Scores one essay with one Judge. DeepSeek and Qwen are called over their HTTP APIs. Each HTTP call retries a 429/5xx and gets one JSON repair. Throws
  * JudgeError when no report comes back.
  */
 export async function judgeEssay(
@@ -95,52 +95,55 @@ export async function judgeEssay(
   input: JudgeInput,
   deps: OpenAiTextJudgeDeps = {}
 ): Promise<EssayJudgeResult> {
-  const { fetchImpl = fetch, runOpenAiText = realRunOpenAiText, delay = abortableDelay } = deps;
+  const { fetchImpl = fetch, delay = abortableDelay } = deps;
+  const canonicalJudge = judge === "gemini" ? "qwen" : "deepseek";
   const prompt = composeJudgePrompt(
     input.taskType,
     input.materials,
     input.responseText
   );
 
-  if (judge === "gemini") {
-    const report = await requestEssayReport("gemini", prompt, (value) =>
-      geminiCall(value, fetchImpl, input.signal), input.signal, delay
+  if (canonicalJudge === "qwen") {
+    const report = await requestEssayReport("qwen", prompt, (value) =>
+      qwenTextCall(value, fetchImpl, input.signal), input.signal, delay
     );
     return {
-      report: stampEssay(report, "gemini", input.taskType),
-      provider: "gemini-http",
+      report: stampEssay(report, "qwen", input.taskType),
+      provider: "qwen-http",
     };
   }
-
-  const routed = await runOpenAiJudgeText(
-    prompt,
-    runOpenAiText,
-    (value, model) =>
-      requestEssayReport(
-        "openai",
-        value,
-        (requestPrompt) => openaiCall(requestPrompt, fetchImpl, model, input.signal),
-        input.signal,
-        delay,
-      ),
-    input.signal,
-  );
+  const report = await requestEssayReport("deepseek", prompt, async (value) => {
+    try {
+      const result = await requestDeepSeekJson({
+        prompt: value,
+        jsonSchema: toProviderJsonSchema(JudgeReportSchema),
+        parse: (candidate) => candidate,
+        route: "deepseek-essay-judge",
+        signal: input.signal,
+      });
+      return { ok: true, text: JSON.stringify(result.value) };
+    } catch (error) {
+      if (!(error instanceof DeepSeekCallError)) throw error;
+      const status = error.status ?? (error.kind === "rate-limit" ? 429 : error.kind === "authentication" ? 401 : error.kind === "provider" ? 503 : 400);
+      return { ok: false, status };
+    }
+  }, input.signal, delay);
   return {
-    report: stampEssay(routed.report, "openai", input.taskType),
-    provider: routed.provider,
+    report: stampEssay(report, "deepseek", input.taskType),
+    provider: "deepseek-http",
   };
 }
 
 function stampEssay(
   report: JudgeReport,
-  judge: "gemini" | "openai",
+  judge: "gemini" | "openai" | "deepseek" | "qwen",
   taskType: "email" | "discussion"
 ): JudgeReport {
   return { ...report, judge, taskType };
 }
 
 async function requestEssayReport(
-  judge: "gemini" | "openai",
+  judge: "gemini" | "openai" | "deepseek" | "qwen",
   prompt: string,
   call: (prompt: string) => Promise<JudgeCallResult>,
   signal?: AbortSignal,
@@ -403,6 +406,51 @@ export async function openaiCall(
     provider: "openai-http",
     route: "openai-text-judge",
     model: selectedModel,
+    requestBody: prompt,
+    responseBody: text,
+    ok: true,
+    durationMs: Date.now() - startedAt,
+  });
+  return { ok: true, text };
+}
+
+export async function qwenTextCall(
+  prompt: string,
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<JudgeCallResult> {
+  const startedAt = Date.now();
+  const response = await fetchImpl(`${config.qwenBaseUrl}/compatible-mode/v1/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.qwenKey ?? ""}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: config.qwenJudgeModel,
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+    }),
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok) {
+    recordHttpModelCall({
+      provider: "qwen-http",
+      route: "qwen-essay-judge",
+      model: config.qwenJudgeModel,
+      requestBody: prompt,
+      ok: false,
+      failureKind: `http-${response.status}`,
+      durationMs: Date.now() - startedAt,
+    });
+    return { ok: false, status: response.status };
+  }
+  const json = await safeResponseJson<{ choices?: { message?: { content?: string } }[] }>(response);
+  const text = json?.choices?.[0]?.message?.content ?? "";
+  recordHttpModelCall({
+    provider: "qwen-http",
+    route: "qwen-essay-judge",
+    model: config.qwenJudgeModel,
     requestBody: prompt,
     responseBody: text,
     ok: true,

@@ -6,6 +6,7 @@ import {
   readClaudeCliConfig,
   readAdmissionConfig,
   readAttemptSupervisorConfig,
+  readModelProviderConfig,
   readReasoningConfig,
   readRouteTimeoutConfig,
   readDataDir,
@@ -32,6 +33,52 @@ describe("readTtsConcurrency", () => {
     // This number bounds concurrent paid calls, so a mistake in it costs money faster. A clamp
     // would hide the mistake behind a working render.
     expect(() => readTtsConcurrency({ TTS_CONCURRENCY: value })).toThrow("TTS_CONCURRENCY");
+  });
+});
+
+describe("readModelProviderConfig", () => {
+  it("uses the official DeepSeek and Qwen API defaults without requiring keys", () => {
+    expect(readModelProviderConfig({})).toEqual({
+      deepseekKey: undefined,
+      deepseekBaseUrl: "https://api.deepseek.com",
+      deepseekModel: "deepseek-flash",
+      qwenKey: undefined,
+      qwenBaseUrl: "https://cn-beijing.maas.qianwenaiapi.com",
+      qwenJudgeModel: "qwen3.8-flash",
+      qwenOmniModel: "qwen3.8-omni-flash",
+      qwenAudioUnderstandingModel: "qwen-audio-3.1-understanding",
+      qwenTtsModel: "qwen-audio-3.1-tts-next",
+      qwenImageModel: "qwen-image-3.0-pro",
+      deepseekRouteTimeoutMs: 300_000,
+      deepseekGenerationRouteTimeoutMs: 900_000,
+    });
+  });
+
+  it("accepts independent keys, origins and model overrides", () => {
+    expect(readModelProviderConfig({
+      DEEPSEEK_API_KEY: "deepseek-secret",
+      DEEPSEEK_BASE_URL: "https://proxy.example.com/",
+      DEEPSEEK_MODEL: "deepseek-v4-pro",
+      QWEN_API_KEY: "qwen-secret",
+      QWEN_BASE_URL: "https://ap-southeast-1.maas.qianwenaiapi.com",
+      QWEN_AUDIO_UNDERSTANDING_MODEL: "qwen-audio-3.1-understanding-test",
+    })).toMatchObject({
+      deepseekKey: "deepseek-secret",
+      deepseekBaseUrl: "https://proxy.example.com",
+      deepseekModel: "deepseek-v4-pro",
+      qwenKey: "qwen-secret",
+      qwenBaseUrl: "https://ap-southeast-1.maas.qianwenaiapi.com",
+      qwenAudioUnderstandingModel: "qwen-audio-3.1-understanding-test",
+    });
+  });
+
+  it.each([
+    ["DEEPSEEK_BASE_URL", "http://api.deepseek.com"],
+    ["QWEN_BASE_URL", "https://api.qwen.example.com/v1"],
+    ["DEEPSEEK_MODEL", "  "],
+    ["QWEN_TTS_MODEL", ""],
+  ])("rejects invalid %s values", (variable, value) => {
+    expect(() => readModelProviderConfig({ [variable]: value })).toThrow(variable);
   });
 });
 

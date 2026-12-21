@@ -42,11 +42,13 @@ export {
   LISTEN_AND_REPEAT_MAX_ITEM_WORDS,
   SpeakingAudioProfileSchema,
   SpeakingAudioProfileV6Schema,
+  SpeakingAudioProfileV7Schema,
 } from "./schemas/speakingAudioProfile.js";
 export type {
   SpeakingAccent,
   SpeakingAudioProfile,
   SpeakingAudioProfileV6,
+  SpeakingAudioProfileV7,
   SpeakingAudioProfileVersion,
 } from "./schemas/speakingAudioProfile.js";
 export {

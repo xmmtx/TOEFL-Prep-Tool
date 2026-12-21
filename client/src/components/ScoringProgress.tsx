@@ -21,7 +21,7 @@ export type ScoringProgressJob = {
   stage: string | null;
   judgesDone: string[];
   judgesFailed: string[];
-  openaiJudgeProvider: "codex" | "openai-http" | null;
+  deepseekJudgeProvider: "codex" | "deepseek-http" | null;
   arbiterProvider: "claude" | "codex" | null;
   fallbackFrom: "claude" | "codex" | null;
   queuePosition: number | null;
@@ -76,7 +76,7 @@ function arbiterDetail(job: ScoringProgressJob): string | null {
  * announced once when it changes (StepProgress), and the waiting states have their own announcement.
  */
 export default function ScoringProgress({ job, onRetry, section }: ScoringProgressProps) {
-  const { status, stage, judgesDone, judgesFailed, openaiJudgeProvider, elapsedMs, error, cancellationRequestedAt, terminalAt, cancellationReason } = job;
+  const { status, stage, judgesDone, judgesFailed, deepseekJudgeProvider, elapsedMs, error, cancellationRequestedAt, terminalAt, cancellationReason } = job;
   // Put down to this machine's setup only when a job reached the server and failed there: its
   // Response was stored before the job existed, so "it is saved" holds. A POST /score that never made
   // a job proves neither that the Response is stored nor why it failed, and keeps its own error.
@@ -129,8 +129,8 @@ export default function ScoringProgress({ job, onRetry, section }: ScoringProgre
   const allDone = status === "done";
   const waiting = status === "starting" || (status === "queued" && stage === null);
   const judges = [
-    { key: "gemini", label: "Gemini" },
-    { key: "openai", label: openaiJudgeProvider ? `OpenAI · ${openaiJudgeProvider === "codex" ? "Codex" : "HTTP"}` : "OpenAI" },
+    { key: "gemini", label: "Qwen" },
+    { key: "openai", label: deepseekJudgeProvider ? `DeepSeek · ${deepseekJudgeProvider === "codex" ? "Codex" : "HTTP"}` : "DeepSeek" },
   ];
   const showJudges = stage === "judging" || judgesDone.length > 0 || judgesFailed.length > 0;
 

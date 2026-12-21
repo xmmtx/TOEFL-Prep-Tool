@@ -36,7 +36,7 @@ export type ScoringJobState = {
   stage: string | null;
   judgesDone: string[];
   judgesFailed: string[];
-  openaiJudgeProvider: "codex" | "openai-http" | null;
+  deepseekJudgeProvider: "codex" | "deepseek-http" | null;
   arbiterProvider: "claude" | "codex" | null;
   fallbackFrom: "claude" | "codex" | null;
   queuePosition: number | null;
@@ -58,7 +58,7 @@ const IDLE: Omit<ScoringJobProjection, "status"> = {
   stage: null,
   judgesDone: [],
   judgesFailed: [],
-  openaiJudgeProvider: null,
+  deepseekJudgeProvider: null,
   arbiterProvider: null,
   fallbackFrom: null,
   queuePosition: null,
@@ -122,10 +122,10 @@ export function projectScoringJob(
     // Read from each snapshot rather than kept from the last one: the server holds the field in a
     // running job's progress once it is known and drops it when the job ends, so a finished job's
     // panel names no provider.
-    next.openaiJudgeProvider =
-      job.progress.openaiJudgeProvider === "codex" ||
-      job.progress.openaiJudgeProvider === "openai-http"
-        ? job.progress.openaiJudgeProvider
+    next.deepseekJudgeProvider =
+      job.progress.deepseekJudgeProvider === "codex" ||
+      job.progress.deepseekJudgeProvider === "deepseek-http"
+        ? job.progress.deepseekJudgeProvider
         : null;
     const arbiterProvider =
       job.progress.arbiterProvider === "claude" ||

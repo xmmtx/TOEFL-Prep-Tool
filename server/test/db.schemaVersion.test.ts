@@ -198,6 +198,28 @@ describe("running migrations", () => {
     db.close();
   });
 
+  it("preserves historical Judge reports while allowing DeepSeek and Qwen rows", () => {
+    const db = versionOneDb();
+    db.prepare("INSERT INTO judge_reports (attempt_id,item_id,judge,report_json) VALUES (?,?,?,?)")
+      .run("a1", "item", "gemini", '{"judge":"gemini"}');
+    db.prepare("INSERT INTO judge_reports (attempt_id,item_id,judge,report_json) VALUES (?,?,?,?)")
+      .run("a1", "item", "openai", '{"judge":"openai"}');
+
+    migrateToCurrentVersion(db, "test.sqlite");
+
+    expect(db.prepare("SELECT judge,report_json FROM judge_reports ORDER BY judge").all()).toEqual([
+      { judge: "gemini", report_json: '{"judge":"gemini"}' },
+      { judge: "openai", report_json: '{"judge":"openai"}' },
+    ]);
+    db.prepare("INSERT INTO judge_reports (attempt_id,item_id,judge,report_json) VALUES (?,?,?,?)")
+      .run("a1", "deepseek-item", "deepseek", '{"judge":"deepseek"}');
+    db.prepare("INSERT INTO judge_reports (attempt_id,item_id,judge,report_json) VALUES (?,?,?,?)")
+      .run("a1", "qwen-item", "qwen", '{"judge":"qwen"}');
+    expect(db.prepare("SELECT judge FROM judge_reports WHERE item_id LIKE '%-item' ORDER BY judge").all())
+      .toEqual([{ judge: "deepseek" }, { judge: "qwen" }]);
+    db.close();
+  });
+
   it("runs a table rebuild with foreign keys off, refuses one that leaves dangling references, and turns them back on", () => {
     const db = versionOneDb();
     const rebuildAttempts = (keep: string): Migration => ({

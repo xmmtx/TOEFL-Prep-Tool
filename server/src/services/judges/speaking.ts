@@ -2,11 +2,8 @@ import fs from "node:fs";
 import type { JudgeReport } from "@toefl-prep/shared";
 import { config } from "../../lib/config.js";
 import { abortableDelay } from "../../lib/abortableDelay.js";
-import { runOpenAiText as realRunOpenAiText } from "../reasoning/router.js";
 import {
   JudgeError,
-  openaiCall,
-  runOpenAiJudgeText,
   safeResponseJson,
   safeParseReport,
   withJudgeRetries,
@@ -15,6 +12,9 @@ import {
 } from "./index.js";
 import { composeSpeakingJudgePrompt, type SpeakingJudgeItem } from "./prompts.js";
 import { recordHttpModelCall } from "../modelCallLog.js";
+import { DeepSeekCallError, requestDeepSeekJson } from "../deepseekClient.js";
+import { JudgeReportSchema } from "@toefl-prep/shared";
+import { toProviderJsonSchema } from "../reasoning/jsonSchema.js";
 
 export { composeSpeakingJudgePrompt };
 export type { SpeakingJudgeItem };
@@ -22,59 +22,33 @@ export type { SpeakingJudgeItem };
 export type SpeakingJudgeResult = {
   report: JudgeReport;
   mode: "audio" | "text-fallback";
-  provider: "gemini-http" | "openai-http" | "codex";
+  provider: "qwen-http" | "deepseek-http" | "gemini-http" | "openai-http" | "codex";
 };
 
 type SpeakingJudgeInput = { taskType: "listen_repeat" | "interview"; items: SpeakingJudgeItem[]; signal?: AbortSignal };
 export type SpeakingJudgeDeps = OpenAiTextJudgeDeps;
 
 /**
- * Scores every given Item of one Speaking Task Type in one call per Judge, from the recordings
- * themselves (ADR 0002). Gemini gets each recording inline and always returns mode "audio". OpenAI
- * gets each Item's mp3 as input_audio; only a structural audio failure (isAudioStructuralFailure)
- * sends it to Text Fallback, which scores from transcript and Delivery Report through the OpenAI
- * text route and returns mode "text-fallback". A 429, 5xx or auth failure is thrown, never degraded.
+ * Scores one Speaking Task Type with Qwen Omni on audio and DeepSeek on transcripts plus delivery
+ * reports. The provider identities are stamped on reports, not the internal fan-out role keys.
  */
 export async function judgeSpeaking(
   judge: "gemini" | "openai",
   input: SpeakingJudgeInput,
   deps: SpeakingJudgeDeps = {}
 ): Promise<SpeakingJudgeResult> {
-  const { fetchImpl = fetch, runOpenAiText = realRunOpenAiText, delay = abortableDelay } = deps;
+  const { fetchImpl = fetch, delay = abortableDelay } = deps;
   const prompt = composeSpeakingJudgePrompt(input.taskType, input.items);
 
   if (judge === "gemini") {
-    const report = await requestSpeakingReport("gemini", prompt, (p) => geminiAudioCall(p, input.items, fetchImpl, input.signal), input.signal, delay);
+    const report = await requestSpeakingReport("gemini", prompt, (p) => qwenOmniAudioCall(p, input.items, fetchImpl, input.signal), input.signal, delay);
     return {
-      report: stamp(report, "gemini", input.taskType),
+      report: stamp(report, "qwen", input.taskType),
       mode: "audio",
-      provider: "gemini-http",
+      provider: "qwen-http",
     };
   }
-
-  try {
-    const report = await requestSpeakingReport("openai", prompt, (p) => openaiAudioCall(p, input.items, fetchImpl, input.signal), input.signal, delay);
-    return {
-      report: stamp(report, "openai", input.taskType),
-      mode: "audio",
-      provider: "openai-http",
-    };
-  } catch (err) {
-    if (!(err instanceof JudgeError) || !isAudioStructuralFailure(err)) throw err;
-    // Logged so a persistent degradation (a configured model that cannot take audio downgrades every
-    // call) is visible in the server log, not only in each Judge Report's mode.
-    console.warn(
-      "openai audio judge degraded to text-fallback",
-      { status: err.status }
-    );
-    // A separate prompt, not the audio one with the parts dropped: the audio prompt tells the Judge
-    // to listen to the recording, and the text-fallback prompt says instead that no audio was sent.
-    return judgeSpeakingTextFallback(input, {
-      fetchImpl,
-      runOpenAiText,
-      delay,
-    });
-  }
+  return judgeSpeakingTextFallback(input, { fetchImpl, delay });
 }
 
 // The OpenAI Judge's Text Fallback, through runOpenAiJudgeText (Codex CLI, then HTTP). Called on a
@@ -83,33 +57,36 @@ export async function judgeSpeakingTextFallback(
   input: SpeakingJudgeInput,
   deps: SpeakingJudgeDeps = {}
 ): Promise<SpeakingJudgeResult> {
-  const { fetchImpl = fetch, runOpenAiText = realRunOpenAiText, delay = abortableDelay } = deps;
+  const { fetchImpl = fetch, delay = abortableDelay } = deps;
   const fallbackPrompt = composeSpeakingJudgePrompt(
     input.taskType,
     input.items,
     "text-fallback"
   );
-  const routed = await runOpenAiJudgeText(
-    fallbackPrompt,
-    runOpenAiText,
-    (prompt, model) =>
-      requestSpeakingReport(
-        "openai",
-        prompt,
-        (value) => openaiCall(value, fetchImpl, model, input.signal),
-        input.signal,
-        delay,
-      ),
-    input.signal,
-  );
+  const report = await requestSpeakingReport("openai", fallbackPrompt, async (value) => {
+    try {
+      const result = await requestDeepSeekJson({
+        prompt: value,
+        jsonSchema: toProviderJsonSchema(JudgeReportSchema),
+        parse: (candidate) => candidate,
+        route: "deepseek-speaking-judge",
+        signal: input.signal,
+      });
+      return { ok: true, text: JSON.stringify(result.value) };
+    } catch (error) {
+      if (!(error instanceof DeepSeekCallError)) throw error;
+      const status = error.status ?? (error.kind === "rate-limit" ? 429 : error.kind === "authentication" ? 401 : error.kind === "provider" ? 503 : 400);
+      return { ok: false, status };
+    }
+  }, input.signal, delay);
   return {
-    report: stamp(routed.report, "openai", input.taskType),
+    report: stamp(report, "deepseek", input.taskType),
     mode: "text-fallback",
-    provider: routed.provider,
+    provider: "deepseek-http",
   };
 }
 
-function stamp(report: JudgeReport, judge: "gemini" | "openai", taskType: "listen_repeat" | "interview"): JudgeReport {
+function stamp(report: JudgeReport, judge: "gemini" | "openai" | "deepseek" | "qwen", taskType: "listen_repeat" | "interview"): JudgeReport {
   return { ...report, judge, taskType };
 }
 
@@ -178,6 +155,62 @@ function audioPromptRecord(prompt: string, items: SpeakingJudgeItem[]): string {
     "[attached audio]",
     ...items.map((item) => `${item.itemId}: ${item.audioPath}`),
   ].join("\n");
+}
+
+async function qwenOmniAudioCall(
+  prompt: string,
+  items: SpeakingJudgeItem[],
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<JudgeCallResult> {
+  if (!config.qwenKey) throw new JudgeError("qwen", "config");
+  const content: Array<{ type: "text"; text: string } | { type: "input_audio"; input_audio: { data: string; format: "mp3" } }> = [
+    { type: "text", text: prompt },
+  ];
+  for (const item of items) {
+    content.push({ type: "text", text: `Item ${item.itemId} audio:` });
+    const base64Audio = fs.readFileSync(item.audioPath).toString("base64");
+    content.push({ type: "input_audio", input_audio: { data: `data:audio/mpeg;base64,${base64Audio}`, format: "mp3" } });
+  }
+  const startedAt = Date.now();
+  const response = await fetchImpl(`${config.qwenBaseUrl}/compatible-mode/v1/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.qwenKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: config.qwenOmniModel,
+      modalities: ["text"],
+      messages: [{ role: "user", content }],
+      response_format: { type: "json_object" },
+      reasoning_effort: "none",
+      stream: false,
+    }),
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok) {
+    recordHttpModelCall({
+      provider: "qwen-http",
+      route: "qwen-omni-speaking-judge",
+      model: config.qwenOmniModel,
+      requestBody: audioPromptRecord(prompt, items),
+      ok: false,
+      failureKind: `http-${response.status}`,
+      durationMs: Date.now() - startedAt,
+    });
+    return { ok: false, status: response.status };
+  }
+  const json = await safeResponseJson<{ choices?: { message?: { content?: string | Array<{ text?: string }> } }[] }>(response);
+  const raw = json?.choices?.[0]?.message?.content;
+  const text = typeof raw === "string" ? raw : raw?.map((part) => part.text ?? "").join("") ?? "";
+  recordHttpModelCall({
+    provider: "qwen-http",
+    route: "qwen-omni-speaking-judge",
+    model: config.qwenOmniModel,
+    requestBody: audioPromptRecord(prompt, items),
+    responseBody: text,
+    ok: true,
+    durationMs: Date.now() - startedAt,
+  });
+  return { ok: true, text };
 }
 
 async function geminiAudioCall(prompt: string, items: SpeakingJudgeItem[], fetchImpl: typeof fetch, signal?: AbortSignal): Promise<JudgeCallResult> {

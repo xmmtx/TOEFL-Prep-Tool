@@ -352,7 +352,7 @@ export function recordModelCall(entry: ModelCallEntry): void {
  * the parameter list, rather than being a rule each site has to remember.
  */
 export function recordHttpModelCall(input: {
-  readonly provider: Extract<ModelCallProvider, "gemini-http" | "openai-http">;
+  readonly provider: Extract<ModelCallProvider, "gemini-http" | "openai-http" | "deepseek-http" | "qwen-http">;
   readonly route: string;
   readonly model?: string;
   readonly requestBody: string;

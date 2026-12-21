@@ -99,6 +99,8 @@ export const PROVIDER_LABELS: Readonly<Record<ReasoningProvider, string>> = {
   claude: "Claude",
   codex: "Codex",
   "openai-http": "OpenAI HTTP",
+  "deepseek-http": "DeepSeek HTTP",
+  "qwen-http": "Qwen HTTP",
 };
 
 export const REASONING_FAILURE_KINDS = [

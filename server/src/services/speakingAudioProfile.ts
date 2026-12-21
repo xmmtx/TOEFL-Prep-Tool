@@ -3,12 +3,15 @@ import {
   LISTEN_AND_REPEAT_ITEM_TARGET_WPM,
   LISTEN_AND_REPEAT_MAX_ITEM_CLIP_SEC,
   SpeakingAudioProfileV6Schema,
+  SpeakingAudioProfileV7Schema,
   type SpeakingAccent,
   type SpeakingAudioProfile,
   type SpeakingAudioProfileV6,
+  type SpeakingAudioProfileV7,
 } from "@toefl-prep/shared";
 import { config } from "../lib/config.js";
 import { GEMINI_VOICE_POOLS, type GeminiVoicePool } from "./geminiVoices.js";
+import { QWEN_VOICE_POOLS, type QwenVoicePool } from "./qwenVoices.js";
 
 /**
  * The profile version a newly rendered Speaking Set records.
@@ -22,7 +25,7 @@ import { GEMINI_VOICE_POOLS, type GeminiVoicePool } from "./geminiVoices.js";
  * which is why a pace retune needs a new version rather than an edit: changing the literals in place
  * would make every Set published under them fail AnySetSchema and drop out of the bank.
  */
-export const AUDIO_PROFILE_VERSION = "ets-2026-v6" as const;
+export const AUDIO_PROFILE_VERSION = "ets-2026-v7" as const;
 
 /**
  * The accent pool a new Speaking Set draws from: ETS's three regions. Both ETS 2025/2026 documents
@@ -88,7 +91,7 @@ function poolVoices(pool: GeminiVoicePool): readonly string[] {
  * cannot stamp a policy the schema would reject: it would throw here rather than publish.
  */
 export function speakingProfileV6(setId: string): SpeakingAudioProfileV6 {
-  const digest = digestFor(AUDIO_PROFILE_VERSION, setId);
+  const digest = digestFor("ets-2026-v6", setId);
   const accents = accentsFor(digest, SPEAKING_DRAW_ACCENTS);
   const listenAndRepeatVoices = poolVoices(SPEAKING_V2_VOICE_POOLS.listenAndRepeat);
   const interviewVoices = poolVoices(SPEAKING_V2_VOICE_POOLS.interview);
@@ -121,7 +124,42 @@ export function speakingProfileV6(setId: string): SpeakingAudioProfileV6 {
   });
 }
 
+function qwenPoolVoices(pool: QwenVoicePool): readonly string[] {
+  return [...QWEN_VOICE_POOLS[pool].female, ...QWEN_VOICE_POOLS[pool].male];
+}
+
+export function speakingProfileV7(setId: string): SpeakingAudioProfileV7 {
+  const digest = digestFor(AUDIO_PROFILE_VERSION, setId);
+  const accents = accentsFor(digest, SPEAKING_DRAW_ACCENTS);
+  const listenAndRepeatVoices = qwenPoolVoices(SPEAKING_V2_VOICE_POOLS.listenAndRepeat as QwenVoicePool);
+  const interviewVoices = qwenPoolVoices(SPEAKING_V2_VOICE_POOLS.interview as QwenVoicePool);
+  const listenAndRepeatVoice = listenAndRepeatVoices[digest[2] % listenAndRepeatVoices.length];
+  const interviewVoice = interviewVoices[digest[3] % interviewVoices.length];
+  if (listenAndRepeatVoice === interviewVoice) {
+    throw new Error(`Speaking profile v7 drew one voice style for both tasks: ${setId}`);
+  }
+
+  return SpeakingAudioProfileV7Schema.parse({
+    version: AUDIO_PROFILE_VERSION,
+    provider: "qwen",
+    model: config.qwenTtsModel,
+    listenAndRepeat: {
+      accent: accents.listenAndRepeat,
+      voice: listenAndRepeatVoice,
+      briefingTargetWpm: 165,
+      itemTargetWpms: [...LISTEN_AND_REPEAT_ITEM_TARGET_WPM],
+      itemMaxClipSec: LISTEN_AND_REPEAT_MAX_ITEM_CLIP_SEC,
+    },
+    interview: {
+      accent: accents.interview,
+      voice: interviewVoice,
+      introTargetWpm: 165,
+      questionTargetWpm: 155,
+    },
+  });
+}
+
 /** The profile a Set rendered NOW gets. */
 export function profileForSetId(setId: string): SpeakingAudioProfile {
-  return speakingProfileV6(setId);
+  return speakingProfileV7(setId);
 }

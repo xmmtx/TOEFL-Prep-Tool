@@ -140,7 +140,7 @@ export type ClipSpec = {
 
 // Provider is a renderer-wide invariant. Keeping it off ClipSpec prevents a validated all-Gemini
 // plan from later carrying contradictory per-clip provider state into synthesis.
-const LISTENING_TTS_PROVIDER = "gemini" as const;
+const LISTENING_TTS_PROVIDER = "qwen" as const;
 
 const SAFE_FILENAME_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
@@ -679,7 +679,7 @@ export async function renderListeningAudio(set: ListeningSet, deps: RenderDeps):
         version: LISTENING_AUDIO_PROFILE_VERSION,
         provider: LISTENING_TTS_PROVIDER,
         // The configured model, so a published Set names the voice model that actually made it.
-        model: config.geminiTtsModel,
+        model: config.qwenTtsModel,
       },
       router: withAudio(set.router, audioByStimulus),
       lowerModule: withAudio(set.lowerModule, audioByStimulus),

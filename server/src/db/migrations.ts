@@ -126,6 +126,25 @@ export const MIGRATIONS: readonly Migration[] = [
       db.exec("ALTER TABLE full_test_runs DROP COLUMN paced");
     },
   },
+  {
+    version: 8,
+    description: "allow DeepSeek and Qwen Judge reports",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE judge_reports_v8 (
+          attempt_id TEXT NOT NULL,
+          item_id TEXT NOT NULL,
+          judge TEXT NOT NULL CHECK (judge IN ('gemini','openai','deepseek','qwen')),
+          report_json TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO judge_reports_v8 (attempt_id,item_id,judge,report_json,created_at)
+          SELECT attempt_id,item_id,judge,report_json,created_at FROM judge_reports;
+        DROP TABLE judge_reports;
+        ALTER TABLE judge_reports_v8 RENAME TO judge_reports;
+      `);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? 1;

@@ -82,6 +82,36 @@ function geminiAudioResponse(b64: string, mimeType?: string) {
 }
 
 describe("synthesizeToFile", () => {
+  it("calls Qwen TTS Next and downloads the returned MP3 URL", async () => {
+    const bytes = new Uint8Array([73, 68, 51]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ output: { audio: { url: "https://qwen.test/temporary.mp3" } } }))
+      .mockResolvedValueOnce(new Response(bytes, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const out = tmp();
+    await synthesizeToFile({
+      text: "Interviewer: Hello. Student: Hi.",
+      provider: "qwen",
+      voice: "neutral conversational voice",
+      speakers: [
+        { speaker: "Interviewer", voice: "clear adult voice" },
+        { speaker: "Student", voice: "bright young adult voice" },
+      ],
+    }, out);
+
+    expect(fs.readFileSync(out)).toEqual(Buffer.from(bytes));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toContain("/api/v1/services/audio/tts/SpeechSynthesizer");
+    const request = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(request).toMatchObject({
+      model: "qwen-audio-3.1-tts-next",
+      input: { format: "mp3", channels: 1 },
+    });
+    expect(request.input.text_prompt).toContain("Interviewer: clear adult voice");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("https://qwen.test/temporary.mp3");
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe("Bearer test-qwen-api-key");
+  });
+
   it("posts to OpenAI speech API and writes the mp3 bytes", async () => {
     const bytes = new Uint8Array([1, 2, 3]);
     const fetchMock = vi.fn().mockResolvedValue(new Response(bytes, { status: 200 }));

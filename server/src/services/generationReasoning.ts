@@ -1,3 +1,4 @@
+import type { ReasoningProvider } from "@toefl-prep/shared";
 import type { GenerationProgressDetail as SharedGenerationProgressDetail } from "@toefl-prep/shared";
 import type { RouteResult } from "./reasoning/contracts.js";
 import { withModelCallDetail } from "./modelCallLog.js";
@@ -51,7 +52,7 @@ export type OnGenerationProgress = (progress: GenerationProgress) => void;
 
 export type SkillTaskRunner = <T>(
   request: SkillTaskRequest<T>,
-) => Promise<RouteResult<T, "claude" | "codex">>;
+) => Promise<RouteResult<T, "claude" | "codex" | "deepseek-http">>;
 
 function attemptDetail(input: {
   planningAttempt?: DiversityAttempt;
@@ -84,7 +85,7 @@ function attemptDetail(input: {
  */
 export async function callVerifySkillTask<T>(
   input: Parameters<typeof callGenerationSkillTask<T>>[0] & { stage: "verifying"; logPrefix: string },
-): Promise<RouteResult<T, "claude" | "codex">> {
+): Promise<RouteResult<T, "claude" | "codex" | "deepseek-http">> {
   const { logPrefix, ...call } = input;
   const first = await callGenerationSkillTask(call);
   if (first.ok || "cancelled" in first) return first;
@@ -110,8 +111,8 @@ export function callGenerationSkillTask<T>(input: {
   setId?: string;
   planningAttempt?: DiversityAttempt;
   generationAttempt?: DiversityAttempt;
-}): Promise<RouteResult<T, "claude" | "codex">> {
-  let fallbackFrom: "claude" | undefined;
+}): Promise<RouteResult<T, "claude" | "codex" | "deepseek-http">> {
+  let fallbackFrom: ReasoningProvider | undefined;
   const attempts = attemptDetail(input);
   // Stamps the stage and attempt number on the call's diagnostic rows. Without it a job's three
   // generate calls are near-identical in the log, with nothing to order or tell them apart.
@@ -129,8 +130,7 @@ export function callGenerationSkillTask<T>(input: {
         parse: input.parse,
         onEvent: (event) => {
           if (event.state === "fallback") {
-            fallbackFrom =
-              event.fallbackFrom === "claude" ? "claude" : undefined;
+            fallbackFrom = event.fallbackFrom;
             return;
           }
           if (event.state === "queued") {

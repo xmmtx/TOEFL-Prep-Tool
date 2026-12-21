@@ -154,7 +154,7 @@ export function buildRescoreRequest(taskType: string, rescoreItems: ItemVM[]): S
   return null;
 }
 
-const ALL_JUDGES = ["gemini", "openai"] as const;
+const ALL_JUDGES = ["gemini", "openai", "deepseek", "qwen"] as const;
 
 /**
  * The Judge Reports persisted for one Item. A Judge that failed has no row (judge_reports is

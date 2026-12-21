@@ -60,7 +60,7 @@ export function composeEarsPrompt(context?: string): string {
 export const EARS_CALL_TIMEOUT_MS = 180_000;
 
 /**
- * Transcribes one recording verbatim and produces its Delivery Report through Gemini. A status that
+ * Transcribes one recording verbatim and produces its Delivery Report through Qwen Audio Understanding. A status that
  * classifies as rate-limit, provider or timeout is retried in-call after 1s and then 4s; output that
  * fails EarsResultSchema gets one repair request. The whole call ends at `timeoutMs`
  * (EARS_CALL_TIMEOUT_MS by default) with a retryable 'timeout', as an HTTP 408 would; the caller's
@@ -113,9 +113,8 @@ function safeParseEarsResult(text: string): EarsResult | null {
 }
 
 /**
- * What a rejected request's error body says went wrong, read from Google's error envelope
- * (`{"error":{"status","message","details":[{"reason"}]}}`). Gemini answers 400 for request-level
- * faults as well as for media it cannot process:
+ * What a rejected request's error body says went wrong, read from the Qwen error envelope. Qwen can
+ * answer 400 for request-level faults as well as for media it cannot process:
  *
  *   api-key       a detail reason starting `API_KEY_` (`API_KEY_INVALID` for a mistyped or expired
  *                 key), or a message that names the API key.
@@ -129,33 +128,28 @@ function safeParseEarsResult(text: string): EarsResult | null {
  *
  * Only `audio` is taken to be about the recording itself.
  */
-type RejectedRequestCause = "api-key" | "precondition" | "audio" | "unrecognized";
+type RejectedRequestCause = "api-key" | "audio" | "unrecognized";
 
 const AUDIO_REJECTION_PATTERN = /audio|mime|media/i;
-const MODEL_FAULT_PATTERN = /\bmodels?\b|modalit/i;
 
-function classifyRejectedRequest(body: string, model: string): RejectedRequestCause {
+function classifyRejectedRequest(body: string): RejectedRequestCause {
   let error: Record<string, unknown> | undefined;
   try {
     const parsed: unknown = JSON.parse(body);
-    const candidate = typeof parsed === "object" && parsed !== null ? (parsed as { error?: unknown }).error : undefined;
-    error = typeof candidate === "object" && candidate !== null ? (candidate as Record<string, unknown>) : undefined;
+    const root = typeof parsed === "object" && parsed !== null ? parsed as Record<string, unknown> : undefined;
+    const candidate = root?.error;
+    error = typeof candidate === "object" && candidate !== null
+      ? candidate as Record<string, unknown>
+      : root;
   } catch {
     error = undefined;
   }
   if (!error) return "unrecognized";
-  const status = typeof error.status === "string" ? error.status : "";
+  const code = typeof error.code === "string" ? error.code : "";
   const message = typeof error.message === "string" ? error.message : "";
-  const reasons = Array.isArray(error.details)
-    ? error.details.flatMap((detail: unknown) => {
-        const reason = typeof detail === "object" && detail !== null ? (detail as { reason?: unknown }).reason : undefined;
-        return typeof reason === "string" ? [reason] : [];
-      })
-    : [];
-  if (reasons.some((reason) => reason.startsWith("API_KEY_")) || /api[\s_-]?key/i.test(message)) return "api-key";
-  if (status === "FAILED_PRECONDITION") return "precondition";
-  const withoutModel = model ? message.split(model).join("") : message;
-  if (AUDIO_REJECTION_PATTERN.test(withoutModel) && !MODEL_FAULT_PATTERN.test(withoutModel)) return "audio";
+  if (/api.?key|invalid.?api.?key/i.test(`${code} ${message}`)) return "api-key";
+  if (/FILE_TOO_LARGE|AUDIO_DURATION_TOO_LONG|NO_VALID_AUDIO_ERROR|FILE_NORMALIZE_FAILED/i.test(code)) return "audio";
+  if (AUDIO_REJECTION_PATTERN.test(message)) return "audio";
   return "unrecognized";
 }
 
@@ -169,7 +163,7 @@ function classifyRejectedRequest(body: string, model: string): RejectedRequestCa
 //   User's manual Retry for after the key or setting is fixed. A 400 the body does not explain lands
 //   here too, so an unrecognised rejection can never strand a recording or loop on paid calls.
 // - a 400 whose error names the audio, 413 Payload Too Large and 415 Unsupported Media Type
-//   (unsupported-audio): Gemini cannot process these bytes and a retry would send the same bytes,
+//   (unsupported-audio): Qwen cannot process these bytes and a retry would send the same bytes,
 //   so it is terminal and Attempt review offers no Retry.
 // - any other status: configuration, for the same reason as an unrecognised 400.
 function classifyHttpStatus(status: number, cause: RejectedRequestCause | undefined): EarsFailureKind {
@@ -193,10 +187,7 @@ function safeStatusMessage(status: number, kind: EarsFailureKind, cause: Rejecte
   if (kind === "timeout") return `request timed out (HTTP ${status})`;
   if (kind === "unsupported-audio") return `the provider could not process this recording's audio (HTTP ${status})`;
   if (status === 400 && cause === "api-key") return `Gemini rejected the API key (HTTP ${status}); check GEMINI_API_KEY, then retry`;
-  if (status === 400 && cause === "precondition") {
-    return `Gemini refused the request for this account (HTTP ${status}, failed precondition), for example from an unsupported region; retry once the Gemini API is available`;
-  }
-  if (status === 400) return `Gemini rejected the request (HTTP ${status}); check GEMINI_API_KEY and GEMINI_JUDGE_MODEL, then retry`;
+  if (status === 400) return `Qwen rejected the request (HTTP ${status}); check QWEN_API_KEY and QWEN_AUDIO_UNDERSTANDING_MODEL, then retry`;
   return `configuration unavailable (HTTP ${status})`;
 }
 
@@ -214,7 +205,7 @@ async function requestEarsJson(
   const delays = [1000, 4000];
   for (let i = 0; ; i++) {
     signal?.throwIfAborted();
-    const res = await geminiEarsCall(prompt, audioB64, mimeType, fetchImpl, signal);
+    const res = await qwenEarsCall(prompt, audioB64, mimeType, fetchImpl, signal);
     if (res.ok) return res.text;
     const kind = classifyHttpStatus(res.status, res.cause);
     // "timeout" here can only be an HTTP 408: geminiEarsCall throws its own abort/network failures
@@ -227,26 +218,45 @@ async function requestEarsJson(
   }
 }
 
-async function geminiEarsCall(
+async function qwenEarsCall(
   prompt: string,
   audioB64: string,
   mimeType: "audio/webm" | "audio/mpeg",
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; cause?: RejectedRequestCause }> {
-  if (!config.geminiJudgeModel) {
-    throw new EarsError("config", "configuration", "configuration unavailable (GEMINI_JUDGE_MODEL not set)");
+  if (!config.qwenKey || !config.qwenAudioUnderstandingModel) {
+    throw new EarsError("config", "configuration", "configuration unavailable (QWEN_API_KEY or QWEN_AUDIO_UNDERSTANDING_MODEL not set)");
   }
   let res: Response;
   try {
     res = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${config.geminiJudgeModel}:generateContent`,
+      `${config.qwenBaseUrl}/api/v1/services/aigc/multimodal-generation/generation`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiKey ?? "" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${config.qwenKey}`,
+          "X-DashScope-SSE": "disable",
+        },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: audioB64 } }] }],
-          generationConfig: { responseMimeType: "application/json" },
+          model: config.qwenAudioUnderstandingModel,
+          input: {
+            messages: [{
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                {
+                  type: "input_audio",
+                  input_audio: {
+                    data: `data:${mimeType};base64,${audioB64}`,
+                    format: mimeType === "audio/mpeg" ? "mp3" : "webm",
+                  },
+                },
+              ],
+            }],
+          },
+          parameters: { incremental_output: false },
         }),
         ...(signal ? { signal } : {}),
       }
@@ -266,7 +276,7 @@ async function geminiEarsCall(
   // base64 here would be the largest thing in the database by an order of magnitude.
   if (!res.ok) {
     recordHttpModelCall({
-      provider: "gemini-http", route: "ears", model: config.geminiJudgeModel,
+      provider: "qwen-http", route: "ears", model: config.qwenAudioUnderstandingModel,
       requestBody: prompt, ok: false, failureKind: `http-${res.status}`,
     });
     if (res.status !== 400) return { ok: false as const, status: res.status };
@@ -278,12 +288,14 @@ async function geminiEarsCall(
     } catch {
       body = "";
     }
-    return { ok: false as const, status: res.status, cause: classifyRejectedRequest(body, config.geminiJudgeModel) };
+    return { ok: false as const, status: res.status, cause: classifyRejectedRequest(body) };
   }
-  const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const json = (await res.json()) as {
+    output?: { choices?: { message?: { content?: { text?: string }[] } }[] };
+  };
+  const text = json.output?.choices?.[0]?.message?.content?.map((part) => part.text ?? "").join("") ?? "";
   recordHttpModelCall({
-    provider: "gemini-http", route: "ears", model: config.geminiJudgeModel,
+    provider: "qwen-http", route: "ears", model: config.qwenAudioUnderstandingModel,
     requestBody: prompt, responseBody: text, ok: true,
   });
   return { ok: true as const, text };

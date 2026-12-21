@@ -126,7 +126,7 @@ const SpeakerSchema = z.object({
   gender: z.enum(["male", "female"]),
   accent: ListeningAccentSchema,             // kept — avatar flavor, not an answer
   voice: z.string(),                         // TTS voice id — stripped (render provenance)
-  provider: z.enum(["openai", "gemini"]),    // stripped (provenance; never score-bearing)
+  provider: z.enum(["openai", "gemini", "qwen"]), // stripped (provenance; never score-bearing)
 });
 export type Speaker = z.infer<typeof SpeakerSchema>;
 
@@ -206,7 +206,7 @@ export type ListeningModule = z.infer<typeof ListeningModuleSchema>;
 // and records "openai"; `model` records the configured model rather than promising a literal.
 const ListeningAudioProfileSchema = z.object({
   version: z.literal("ets-2026-listening-v1"),
-  provider: z.enum(["openai", "gemini"]),
+  provider: z.enum(["openai", "gemini", "qwen"]),
   model: z.string().min(1),
 });
 

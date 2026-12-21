@@ -110,7 +110,7 @@ export interface ItemVM {
 // audio or scored in Text Fallback.
 export type PersistedJudgeReport = JudgeReport & { mode?: "audio" | "text-fallback" };
 
-export type ReasoningProvider = "claude" | "codex" | "openai-http";
+export type ReasoningProvider = "claude" | "codex" | "openai-http" | "deepseek-http" | "qwen-http";
 
 export type ReasoningFailureKind =
   | "missing-cli"
@@ -132,9 +132,9 @@ export type ReasoningProgressDetail = {
 export type ScoringProgressDetail = {
   judgesDone?: string[];
   judgesFailed?: string[];
-  openaiJudgeProvider?: "codex" | "openai-http";
-  arbiterProvider?: "claude" | "codex";
-  fallbackFrom?: "claude" | "codex";
+  deepseekJudgeProvider?: "codex" | "deepseek-http";
+  arbiterProvider?: "claude" | "codex" | "deepseek-http";
+  fallbackFrom?: "claude" | "codex" | "deepseek-http";
   queuePosition?: number;
 };
 
@@ -173,7 +173,7 @@ export interface ReasoningStatusVM {
 
 export interface JudgeReportVM {
   itemId: string;
-  judge: "gemini" | "openai";
+  judge: "gemini" | "openai" | "deepseek" | "qwen";
   mode?: "audio" | "text-fallback";
   // Parsed report_json; null when the persisted JSON is corrupt (defensive — never 500s).
   report: PersistedJudgeReport | null;
@@ -222,7 +222,7 @@ export interface ScoringJobVM {
 // GET /api/attempts/:id/score-jobs/:jobId: one job's live progress. `stage` is "judging",
 // "aggregating" or "persisting", and `progress` that stage's detail (judgesDone/judgesFailed while
 // judging). `result` is a done job's scoreItems() payload and `error` a failed job's message; each key
-// is absent until the job has one. The provider fields of `progress` (`openaiJudgeProvider`,
+// is absent until the job has one. The provider fields of `progress` (`deepseekJudgeProvider`,
 // `arbiterProvider`, `fallbackFrom`) exist only while the job is queued or running: the write that ends
 // a job removes them.
 export interface ScoringJobDetailVM extends ScoringJobVM, CancellationMetadataVM {

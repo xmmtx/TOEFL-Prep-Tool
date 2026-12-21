@@ -14,17 +14,18 @@ export class ArbiterError extends Error {}
 export type AggregateInput = {
   taskType: "email" | "discussion"; itemId: string;
   materials: object; responseText: string; judgeReports: JudgeReport[];
+  deepseekJudgeProvider?: "codex" | "deepseek-http";
   openaiJudgeProvider?: "codex" | "openai-http";
 };
 
 export type ArbitrationResult = {
   report: ScoreReport;
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "deepseek-http";
 };
 
 type ArbiterRunner = (
   request: SkillTaskRequest<ScoreReport>,
-) => Promise<RouteResult<ScoreReport, "claude" | "codex">>;
+) => Promise<RouteResult<ScoreReport, "claude" | "codex" | "deepseek-http">>;
 
 export type ArbitrationOptions = {
   runSkillTask?: ArbiterRunner;
@@ -72,7 +73,8 @@ const DISAGREEMENT_THRESHOLD = 1.5;
 export type ItemFlagInputs = {
   judgeCount: number;
   itemScores: number[];
-  arbiterProvider: "claude" | "codex";
+  arbiterProvider: "claude" | "codex" | "deepseek-http";
+  deepseekJudgeProvider?: "codex" | "deepseek-http";
   openaiJudgeProvider?: "codex" | "openai-http";
 };
 
@@ -85,7 +87,7 @@ export function deriveItemFlags(input: ItemFlagInputs): {
     input.itemScores.length === 2 &&
     Math.abs(input.itemScores[0] - input.itemScores[1]) >= DISAGREEMENT_THRESHOLD;
   const selfArbitrated =
-    input.arbiterProvider === "codex" && input.openaiJudgeProvider === "codex";
+    input.arbiterProvider === "codex" && (input.deepseekJudgeProvider ?? input.openaiJudgeProvider) === "codex";
   return {
     ...(input.judgeCount < 2 ? { singleJudge: true as const } : {}),
     ...(disagree ? { lowConfidence: true as const } : {}),
@@ -152,7 +154,7 @@ export async function aggregate(
     judgeCount: input.judgeReports.length,
     itemScores: input.judgeReports.map((r) => r.items[0].score),
     arbiterProvider: res.provider,
-    openaiJudgeProvider: input.openaiJudgeProvider,
+    deepseekJudgeProvider: input.deepseekJudgeProvider ?? (input.openaiJudgeProvider === "openai-http" ? "deepseek-http" : input.openaiJudgeProvider),
   });
   return {
     provider: res.provider,
@@ -182,6 +184,7 @@ export type AggregateSpeakingInput = {
   taskType: "listen_repeat" | "interview";
   items: SpeakingAggregateItem[];
   judgeReports: JudgeReport[];
+  deepseekJudgeProvider?: "codex" | "deepseek-http";
   openaiJudgeProvider?: "codex" | "openai-http";
   // Per-Judge mode (SpeakingJudgeResult.mode in judges/speaking.ts), passed into partA as evidence
   // framing, never a score, so the Arbiter can weigh a Text Fallback Judge's evidence accordingly.
@@ -270,7 +273,7 @@ export async function aggregateSpeaking(
               .map((r) => r.items.find((i) => i.itemId === item.itemId)?.score)
               .filter((s): s is number => s !== undefined),
             arbiterProvider: res.provider,
-            openaiJudgeProvider: input.openaiJudgeProvider,
+            deepseekJudgeProvider: input.deepseekJudgeProvider ?? (input.openaiJudgeProvider === "openai-http" ? "deepseek-http" : input.openaiJudgeProvider),
           }),
         };
       }),

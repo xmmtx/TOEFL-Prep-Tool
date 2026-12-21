@@ -73,7 +73,7 @@ export function sameScoringView(a: ScoringJobState, b: ScoringJobState): boolean
     a.status === b.status &&
     sameOptionalList(a.itemIds, b.itemIds) &&
     a.stage === b.stage &&
-    a.openaiJudgeProvider === b.openaiJudgeProvider &&
+    a.deepseekJudgeProvider === b.deepseekJudgeProvider &&
     a.arbiterProvider === b.arbiterProvider &&
     a.fallbackFrom === b.fallbackFrom &&
     a.queuePosition === b.queuePosition &&

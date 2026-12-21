@@ -58,7 +58,7 @@ import {
   wordCount,
   type OptionBiasSample,
 } from "./optionQuality.js";
-import { GEMINI_VOICE_POOL_NAMES, GEMINI_VOICE_POOLS, type GeminiVoicePool } from "./geminiVoices.js";
+import { QWEN_VOICE_POOL_NAMES, QWEN_VOICE_POOLS, type QwenVoicePool } from "./qwenVoices.js";
 import { listeningClipIdProblem } from "./listeningAudioRenderer.js";
 
 // Listening's half of Set generation: the GENERATE prompt, the code-owned speaker rendering, the
@@ -172,9 +172,8 @@ export function listeningGenerationPrompt(
 
 const ACCENT_ROTATION = ["north-american", "british", "australian"] as const;
 
-// Every Speaker is synthesised by Gemini, so `provider` is always "gemini". The schema still accepts
-// "openai" because one published Set (lsn-14659f38) records it. The voice pools live in
-// geminiVoices.ts; which Stimulus shape draws from which pool is decided here.
+// Every new Speaker is synthesised by Qwen. The schema keeps the older provider values so published
+// Sets remain readable; which Stimulus shape draws from each Qwen voice-style pool is decided here.
 
 function renderedSpeaker(
   speaker: ListeningSpeaker,
@@ -184,12 +183,12 @@ function renderedSpeaker(
   // nextGender().
   gender: "male" | "female" = speaker.gender,
 ): ListeningSpeaker {
-  return { ...speaker, gender, accent, provider: "gemini", voice };
+  return { ...speaker, gender, accent, provider: "qwen", voice };
 }
 
 // Listen and Choose a Response rotates through every pool geminiVoices.ts declares. Derived from
 // GEMINI_VOICE_POOL_NAMES so a pool added to the cast is drawn here too.
-const LCR_POOL_ROTATION: readonly GeminiVoicePool[] = GEMINI_VOICE_POOL_NAMES;
+const LCR_POOL_ROTATION: readonly QwenVoicePool[] = QWEN_VOICE_POOL_NAMES;
 
 /**
  * Overwrites every Speaker's `accent`, `voice` and `provider`, and the `gender` of every
@@ -215,7 +214,7 @@ export function assignSpeakerRendering(candidate: ListeningGenerationInput): Lis
   let accentTick = 0;
   let genderTick = 0;
   let lcrPoolTick = 0;
-  const voiceTick: Record<GeminiVoicePool, Record<"male" | "female", number>> = {
+  const voiceTick: Record<QwenVoicePool, Record<"male" | "female", number>> = {
     authoritative: { male: 0, female: 0 },
     young: { male: 0, female: 0 },
     service: { male: 0, female: 0 },
@@ -234,13 +233,13 @@ export function assignSpeakerRendering(candidate: ListeningGenerationInput): Lis
   };
   // One counter per (pool, gender), shared by every shape that draws that pair, so a voice repeats
   // only after every other voice of the pair has been used.
-  const nextVoice = (pool: GeminiVoicePool, gender: "male" | "female"): string => {
-    const members = GEMINI_VOICE_POOLS[pool][gender];
+  const nextVoice = (pool: QwenVoicePool, gender: "male" | "female"): string => {
+    const members = QWEN_VOICE_POOLS[pool][gender];
     const voice = members[voiceTick[pool][gender] % members.length]!;
     voiceTick[pool][gender] += 1;
     return voice;
   };
-  const nextLcrPool = (): GeminiVoicePool => {
+  const nextLcrPool = (): QwenVoicePool => {
     const pool = LCR_POOL_ROTATION[lcrPoolTick % LCR_POOL_ROTATION.length]!;
     lcrPoolTick += 1;
     return pool;

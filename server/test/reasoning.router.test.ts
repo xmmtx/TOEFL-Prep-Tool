@@ -287,6 +287,28 @@ function openAiRequest(
 describe("model call transcript recording", () => {
   afterEach(() => resetModelCallSink());
 
+  it("routes skill-backed text work through DeepSeek with the captured skill sources", async () => {
+    const runDeepSeek = vi.fn(async (input: { prompt: string }) => {
+      expect(input.prompt).toContain('<skill-source path=".claude/skills/toefl-writing/SKILL.md">');
+      return { value: { answer: "deepseek" }, model: "deepseek-test" };
+    });
+    const runClaude = vi.fn();
+    const runCodex = vi.fn();
+
+    const result = await runSkillTask(skillRequest(), {
+      deepseekFirst: true,
+      runDeepSeek: runDeepSeek as never,
+      runClaude,
+      runCodex,
+      onLog: vi.fn(),
+    });
+
+    expect(result).toMatchObject({ ok: true, provider: "deepseek-http", value: { answer: "deepseek" } });
+    expect(runDeepSeek).toHaveBeenCalledOnce();
+    expect(runClaude).not.toHaveBeenCalled();
+    expect(runCodex).not.toHaveBeenCalled();
+  });
+
   it("persists the cancellation reason inferred from the job AbortSignal", async () => {
     const db = openDb(":memory:");
     const r = sqliteStores(db);

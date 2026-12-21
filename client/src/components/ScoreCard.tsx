@@ -40,7 +40,7 @@ export type ScoreReportItem = {
 };
 
 export type JudgeSummary = {
-  judge: "gemini" | "openai";
+  judge: "gemini" | "openai" | "deepseek" | "qwen";
   score: number;
   dimensions: JudgeDimension[];
   deductions: Deduction[];

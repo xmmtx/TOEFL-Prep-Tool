@@ -27,7 +27,7 @@ export class TtsError extends Error {
 export type TtsSpeaker = { speaker: string; voice: string };
 export type TtsRequest = {
   text: string;
-  provider: "openai" | "gemini";
+  provider: "openai" | "gemini" | "qwen";
   voice: string;
   speakers?: TtsSpeaker[];
   instructions?: string;
@@ -82,19 +82,20 @@ function validateSpeakers(req: TtsRequest): void {
   if (req.provider === "openai") {
     throw new TtsError("openai", "validation", "speakers is not supported for provider=openai (no multi-speaker mode)");
   }
-  if (req.speakers.length > 2) {
-    throw new TtsError("gemini", "validation", `speakers supports at most 2 entries, got count=${req.speakers.length}`);
+  const maximum = req.provider === "qwen" ? 3 : 2;
+  if (req.speakers.length > maximum) {
+    throw new TtsError(req.provider, "validation", `speakers supports at most ${maximum} entries, got count=${req.speakers.length}`);
   }
   const seen = new Set<string>();
   for (const s of req.speakers) {
     if (s.speaker.trim().length === 0) {
-      throw new TtsError("gemini", "validation", "speakers entries must have a non-blank speaker label");
+      throw new TtsError(req.provider, "validation", "speakers entries must have a non-blank speaker label");
     }
     if (s.voice.trim().length === 0) {
-      throw new TtsError("gemini", "validation", "speakers entries must have a non-blank voice");
+      throw new TtsError(req.provider, "validation", "speakers entries must have a non-blank voice");
     }
     if (seen.has(s.speaker)) {
-      throw new TtsError("gemini", "validation", "speakers contains duplicate speaker labels");
+      throw new TtsError(req.provider, "validation", "speakers contains duplicate speaker labels");
     }
     seen.add(s.speaker);
   }
@@ -106,8 +107,10 @@ function validateSpeakers(req: TtsRequest): void {
  * two minutes) or on a fixed backoff; any other failure throws TtsError at once.
  */
 export async function synthesizeToFile(req: TtsRequest, outPath: string, deps: TtsTransportDeps = {}): Promise<void> {
-  if (req.speed !== undefined && (!Number.isFinite(req.speed) || req.speed < 0.25 || req.speed > 4)) {
-    throw new TtsError(req.provider, "validation", "speed must be a finite number from 0.25 to 4.0");
+  const minSpeed = req.provider === "qwen" ? 0.5 : 0.25;
+  const maxSpeed = req.provider === "qwen" ? 2 : 4;
+  if (req.speed !== undefined && (!Number.isFinite(req.speed) || req.speed < minSpeed || req.speed > maxSpeed)) {
+    throw new TtsError(req.provider, "validation", `speed must be a finite number from ${minSpeed} to ${maxSpeed}`);
   }
   validateSpeakers(req);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -116,7 +119,9 @@ export async function synthesizeToFile(req: TtsRequest, outPath: string, deps: T
   const bytes = await withRetries(deps.sleep ?? realSleep, () =>
     req.provider === "openai"
       ? openaiTts(req, AbortSignal.timeout(timeoutMs))
-      : geminiTts(req, encoder, AbortSignal.timeout(timeoutMs)),
+      : req.provider === "qwen"
+        ? qwenTts(req, AbortSignal.timeout(timeoutMs))
+        : geminiTts(req, encoder, AbortSignal.timeout(timeoutMs)),
   );
   fs.writeFileSync(outPath, bytes);
 }
@@ -206,6 +211,51 @@ function openaiTts(req: TtsRequest, signal: AbortSignal): Promise<Buffer> {
     });
     if (!res.ok) throw await failedResponse("openai", res);
     return Buffer.from(await res.arrayBuffer());
+  });
+}
+
+async function qwenTts(req: TtsRequest, signal: AbortSignal): Promise<Buffer> {
+  if (!config.qwenKey) throw new TtsError("qwen", "configuration", "QWEN_API_KEY is not set");
+  const speakerDirection = req.speakers?.length
+    ? `Use distinct, consistent voices for these speakers: ${req.speakers.map(({ speaker, voice }) => `${speaker}: ${voice}`).join("; ")}. Preserve every labeled turn in order.`
+    : `Use this voice style: ${req.voice}.`;
+  const textPrompt = [req.instructions, speakerDirection, req.text].filter(Boolean).join("\n\n");
+  if (textPrompt.length > 3_000) {
+    throw new TtsError("qwen", "validation", "text_prompt exceeds the 3000 character limit");
+  }
+
+  const result = await exchange("qwen", signal, async () => {
+    const response = await fetch(
+      `${config.qwenBaseUrl}/api/v1/services/audio/tts/SpeechSynthesizer`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${config.qwenKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: config.qwenTtsModel,
+          input: {
+            text_prompt: textPrompt,
+            format: "mp3",
+            sample_rate: 24000,
+            channels: 1,
+            rate: req.speed ?? 1,
+          },
+        }),
+        signal,
+      },
+    );
+    if (!response.ok) throw await failedResponse("qwen", response);
+    return await response.json() as { output?: { audio?: { url?: string } } };
+  });
+  const audioUrl = result.output?.audio?.url;
+  if (!audioUrl) throw new TtsError("qwen", "no-audio", "response contained no audio URL");
+
+  return exchange("qwen", signal, async () => {
+    const response = await fetch(audioUrl, { signal });
+    if (!response.ok) throw await failedResponse("qwen", response);
+    return Buffer.from(await response.arrayBuffer());
   });
 }
 

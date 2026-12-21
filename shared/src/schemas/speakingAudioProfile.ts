@@ -181,6 +181,11 @@ export const SpeakingAudioProfileV6Schema = SpeakingAudioProfileV5Schema.extend(
   }),
 });
 
+export const SpeakingAudioProfileV7Schema = SpeakingAudioProfileV6Schema.extend({
+  version: z.literal("ets-2026-v7"),
+  provider: z.literal("qwen"),
+});
+
 export const SpeakingAudioProfileSchema = z.discriminatedUnion("version", [
   SpeakingAudioProfileV1Schema,
   SpeakingAudioProfileV2Schema,
@@ -188,8 +193,10 @@ export const SpeakingAudioProfileSchema = z.discriminatedUnion("version", [
   SpeakingAudioProfileV4Schema,
   SpeakingAudioProfileV5Schema,
   SpeakingAudioProfileV6Schema,
+  SpeakingAudioProfileV7Schema,
 ]);
 export type SpeakingAccent = z.infer<typeof SpeakingAccentSchema>;
 export type SpeakingAudioProfile = z.infer<typeof SpeakingAudioProfileSchema>;
 export type SpeakingAudioProfileV6 = z.infer<typeof SpeakingAudioProfileV6Schema>;
+export type SpeakingAudioProfileV7 = z.infer<typeof SpeakingAudioProfileV7Schema>;
 export type SpeakingAudioProfileVersion = SpeakingAudioProfile["version"];

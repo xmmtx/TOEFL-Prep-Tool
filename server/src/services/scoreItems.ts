@@ -266,7 +266,7 @@ async function scoreEssay(
     });
   };
 
-  const { fulfilled, judgesFailed, openaiJudgeProvider } = await runJudges(
+  const { fulfilled, judgesFailed, deepseekJudgeProvider } = await runJudges(
     (judge) => judgeEssay(judge, { taskType, materials, responseText: text, ...(signal ? { signal } : {}) }),
     { onProgress, signal },
   );
@@ -291,7 +291,7 @@ async function scoreEssay(
           materials,
           responseText: text,
           judgeReports,
-          openaiJudgeProvider,
+          deepseekJudgeProvider,
         },
         opts,
       ),
@@ -405,7 +405,7 @@ async function scoreSpeaking(
       }
     });
 
-  const { fulfilled, judgesFailed, openaiJudgeProvider } = await runJudges(
+  const { fulfilled, judgesFailed, deepseekJudgeProvider } = await runJudges(
     (judge) => judgeSpeaking(judge, {
       taskType,
       items: judge === "gemini" ? judgeItems : judgeItems.map((it) => ({ ...it, audioPath: toMp3Path(it.audioPath) })),
@@ -450,7 +450,7 @@ async function scoreSpeaking(
           })),
           judgeReports,
           modes,
-          openaiJudgeProvider,
+          deepseekJudgeProvider,
         },
         opts,
       ),

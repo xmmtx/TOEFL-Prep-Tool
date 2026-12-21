@@ -614,7 +614,12 @@ export const ATTEMPT_FLAG = {
 } as const;
 
 /** A Judge by its family (CONTEXT.md, Judge). */
-export const JUDGE_LABEL: Record<"gemini" | "openai", string> = { gemini: "Gemini", openai: "OpenAI" };
+export const JUDGE_LABEL: Record<"gemini" | "openai" | "deepseek" | "qwen", string> = {
+  gemini: "Gemini",
+  openai: "OpenAI",
+  deepseek: "DeepSeek",
+  qwen: "Qwen",
+};
 
 export function judgeLabel(raw: string): string {
   return (JUDGE_LABEL as Record<string, string | undefined>)[raw] ?? humanize(raw);

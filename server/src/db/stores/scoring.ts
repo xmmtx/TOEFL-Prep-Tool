@@ -25,12 +25,12 @@ import { createCompletedAttemptEstimateRefresh } from "./attempts.js";
 // synchronous, and several of these arguments depend on there being no `await` between two
 // statements.
 
-// Which provider is serving a job (`openaiJudgeProvider`, `arbiterProvider`, `fallbackFrom`) is live
+// Which provider is serving a job (`deepseekJudgeProvider`, legacy `openaiJudgeProvider`, `arbiterProvider`, `fallbackFrom`) is live
 // progress, shown only while the job runs: provider names stay out of score-bearing state and out of
 // what a finished job serves. Every write that ends a job drops them from its progress in the same
 // statement, and a progress checkpoint is written only while the job is still queued or running.
 const PROGRESS_WITHOUT_PROVIDERS =
-  "progress=CASE WHEN json_valid(progress) THEN json_remove(progress,'$.openaiJudgeProvider','$.arbiterProvider','$.fallbackFrom') ELSE progress END";
+  "progress=CASE WHEN json_valid(progress) THEN json_remove(progress,'$.deepseekJudgeProvider','$.openaiJudgeProvider','$.arbiterProvider','$.fallbackFrom') ELSE progress END";
 
 export function createSqliteScoringJobStore(db: Database.Database) {
   const recomputeEstimateIfCompleted = createCompletedAttemptEstimateRefresh(db);

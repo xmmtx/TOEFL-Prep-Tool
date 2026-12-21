@@ -22,7 +22,7 @@ const DeductionSchema = z.object({
 });
 
 export const JudgeReportSchema = z.object({
-  judge: z.enum(["gemini", "openai"]),
+  judge: z.enum(["gemini", "openai", "deepseek", "qwen"]),
   taskType: SpeakingWritingTaskType,
   items: z.array(z.object({
     itemId: z.string(),
