@@ -34,5 +34,3 @@ jobs:
           tags: |
             ${{ secrets.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/toefl-prep-tool:latest
             ${{ secrets.ACR_REGISTRY }}/${{ secrets.ACR_NAMESPACE }}/toefl-prep-tool:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
