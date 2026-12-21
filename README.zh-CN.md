@@ -60,6 +60,36 @@ npm start
 
 如需部署到自己的服务器，请参考 [Docker 部署说明](docs/deployment-docker.md)，其中包括 Compose、持久化存储、阿里云 ACR 发布和反向代理配置。本应用没有账号或用户数据隔离；通过共享代理密码的所有人会共用 Attempts、设置和录音。
 
+核心 Compose 配置如下（完整模板见 [`compose.yaml`](compose.yaml)）：
+
+```yaml
+services:
+  app:
+    image: ${ACR_IMAGE:-toefl-prep-tool:local}
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      PREVIEW_HOST: 0.0.0.0
+      TOEFL_DATA_DIR: /app/data
+      APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN in .env}
+    ports:
+      - "127.0.0.1:${APP_PORT:-5180}:5173"
+    volumes:
+      - toefl-data:/app/data
+    stop_grace_period: 45s
+
+volumes:
+  toefl-data:
+```
+
+将 `.env.example` 复制为 `.env`，把 `APP_PUBLIC_ORIGIN` 设置为你的 HTTPS 域名，并填写需要的模型密钥，然后运行 `docker compose up -d --build`。反向代理目标设为 `http://127.0.0.1:5180`，并用 HTTPS 和访问认证保护整个站点，包括 `/api/*`。
+
 **只想先看看？** 运行 `npm run demo`，即可浏览应用的各个页面，包括 Dashboard、带扣分标记的 Score Report 和 Full-Test Run 报告。演示数据包含三周虚构练习记录，不需要 API 密钥或 CLI。演示使用独立临时目录和端口，不会改动你的练习数据，详见 [docs/demo-data.md](docs/demo-data.md)。
 
 **无需任何密钥即可使用：** 阅读和听力的 Drill 与 Simulation，包括复盘和 Band Estimate；评分完全在本机完成。Build a Sentence Drill 也可以使用。题库内置了四个科目的 Set（题组）。

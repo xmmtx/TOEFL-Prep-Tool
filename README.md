@@ -71,6 +71,38 @@ It covers the Compose setup, persistent storage, Alibaba Cloud ACR publishing an
 configuration. The app has no accounts or per-user data isolation: anyone admitted by the shared
 proxy password uses the same Attempts, settings and recordings.
 
+The essential Compose settings look like this (the complete template is [`compose.yaml`](compose.yaml)):
+
+```yaml
+services:
+  app:
+    image: ${ACR_IMAGE:-toefl-prep-tool:local}
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      PREVIEW_HOST: 0.0.0.0
+      TOEFL_DATA_DIR: /app/data
+      APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN in .env}
+    ports:
+      - "127.0.0.1:${APP_PORT:-5180}:5173"
+    volumes:
+      - toefl-data:/app/data
+    stop_grace_period: 45s
+
+volumes:
+  toefl-data:
+```
+
+Copy `.env.example` to `.env`, set `APP_PUBLIC_ORIGIN` to your HTTPS domain and add the model keys
+you need. Then run `docker compose up -d --build`. Configure your reverse proxy to use
+`http://127.0.0.1:5180` and protect the whole site, including `/api/*`, with HTTPS and authentication.
+
 **Just want a look first?** Run `npm run demo` to see every screen of the app (the Dashboard's Band
 Estimates, Score Reports with their Deductions marked, Full-Test Run reports) filled with three weeks
 of invented practice, with no API keys or CLI needed. It runs in its own temporary directory and on
