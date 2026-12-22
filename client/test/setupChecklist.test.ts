@@ -88,7 +88,23 @@ describe("setupRows", () => {
       missing: [{ piece: "codex-cli", disables: [] }],
     };
     expect(row(status, "codex-cli").state).toBe("optional");
-    expect(text(row(status, "codex-cli").detail)).toMatch(/Claude is signed in/);
+    expect(text(row(status, "codex-cli").detail)).toMatch(/Claude Code is signed in/);
+  });
+
+  it("says DeepSeek covers text reasoning when both CLIs are absent", () => {
+    const status: SetupStatus = {
+      ...FRESH,
+      deepseekApiKey: true,
+      missing: FRESH.missing
+        .filter((entry) => entry.piece !== "deepseek-api-key")
+        .map((entry) => entry.piece === "claude-cli" || entry.piece === "codex-cli" ? { ...entry, disables: [] } : entry),
+    };
+    for (const key of ["claude-cli", "codex-cli"] as const) {
+      const cli = row(status, key);
+      expect(cli.state).toBe("optional");
+      expect(text(cli.detail)).toMatch(/DeepSeek API is configured for text reasoning/);
+      expect(text(cli.detail)).not.toMatch(/signed in/);
+    }
   });
 
   it("says a CLI is being checked rather than missing while its check has not answered", () => {

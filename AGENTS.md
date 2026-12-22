@@ -35,6 +35,16 @@ Do not broaden a change between a first edit and its focused validation.
 - Published Sets are immutable except the single Explanation correction documented in `CLAUDE.md`.
   New domain terms belong in `CONTEXT.md`.
 
+## Provider routing
+
+- DeepSeek owns text reasoning, text Judges and scene vision; Qwen owns Ears, the Speaking audio
+  Judge, TTS and scene image generation. Claude/Codex CLIs are optional reasoning fallbacks when a
+  DeepSeek route is not configured or fails; there is no direct Anthropic HTTP client.
+- Before changing provider routing, credentials, Compose injection or Judge labels, read
+  [ADR 0019](docs/adr/0019-deepseek-and-qwen-provider-split.md) and the scoring/provider invariants
+  in `CLAUDE.md`. Preserve historical Gemini/OpenAI reports and database labels; new Judge Reports
+  use DeepSeek/Qwen labels.
+
 ## Change discipline
 
 - Use existing patterns and the smallest owning module; do not add abstractions for one use.

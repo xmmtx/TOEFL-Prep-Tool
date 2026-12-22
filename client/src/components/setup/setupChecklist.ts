@@ -85,7 +85,11 @@ function cliRow(
   const name = claude ? "Claude Code" : "Codex CLI";
   const command = claude ? "claude" : "codex";
   const state = rowState(status, [piece], cli === "ready");
-  const covered = claude ? "Codex is signed in and does this job instead." : "Claude is signed in and does this job.";
+  const covered = other === "ready"
+    ? claude
+      ? "The Codex CLI is signed in and covers this fallback."
+      : "Claude Code is signed in and covers this fallback."
+    : "The DeepSeek API is configured for text reasoning, so this CLI is optional.";
   // Neither is set up: say that one of the two is enough, so a User does not install both.
   const eitherIsEnough = other !== "ready" && state === "missing" ? " Either Claude Code or the Codex CLI is enough." : "";
   const tail = consequence(state, turnsOff(status, [piece]), covered) + eitherIsEnough;
@@ -106,8 +110,8 @@ function cliRow(
     name,
     state,
     purpose: claude
-      ? "Writes and checks new Sets, and writes each Speaking and Writing Score Report as the Arbiter."
-      : "Does Claude's work when Claude is unavailable, and can provide a DeepSeek text Judge.",
+      ? "Fallback for text reasoning and the Arbiter when the DeepSeek route is unavailable."
+      : "Fallback after the DeepSeek API and Claude Code routes are unavailable.",
     detail,
   };
 }
