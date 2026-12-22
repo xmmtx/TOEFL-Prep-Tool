@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { AttemptDetailVM, ItemVM } from "@toefl-prep/shared";
 import AttemptReview from "../src/pages/AttemptReview";
 import { getAttempt, getScoreJob, getSet, scoreTask } from "../src/lib/api";
+import { judgesFailedFor } from "../src/components/review/reviewItems";
 
 // What a Task Type's group in Attempt review says once rather than on every card: the Listen and
 // Repeat scene, and the Re-score that sends every failed Item of the Task Type together. Each card
@@ -386,5 +387,23 @@ describe("the Listen and Repeat scene in Attempt review", () => {
     for (const id of ["lr-1", "lr-2", "lr-3"]) {
       expect(within(screen.getByTestId(`item-${id}`)).queryByRole("img", { name: "Scene illustration", hidden: true })).toBeNull();
     }
+  });
+});
+
+describe("Judge family in Attempt review", () => {
+  it("checks only the current provider pair for new reports and the legacy pair for historical reports", () => {
+    const current = [
+      { itemId: "em-1", judge: "deepseek", report: null },
+      { itemId: "em-1", judge: "qwen", report: null },
+    ] satisfies import("@toefl-prep/shared").JudgeReportVM[];
+    const historical = [
+      { itemId: "em-2", judge: "gemini", report: null },
+      { itemId: "em-2", judge: "openai", report: null },
+    ] satisfies import("@toefl-prep/shared").JudgeReportVM[];
+
+    expect(judgesFailedFor(current, "em-1")).toEqual([]);
+    expect(judgesFailedFor([{ ...current[0] }], "em-1")).toEqual(["qwen"]);
+    expect(judgesFailedFor(historical, "em-2")).toEqual([]);
+    expect(judgesFailedFor([], "em-3")).toEqual(["deepseek", "qwen"]);
   });
 });

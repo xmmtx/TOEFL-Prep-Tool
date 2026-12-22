@@ -536,8 +536,8 @@ describe("Dashboard — generating Sets", () => {
     await userEvent.click(screen.getByRole("button", { name: "More Speaking Sets" }));
     await userEvent.click(screen.getByRole("button", { name: "Generate 2 Sets…" }));
     const confirm = screen.getByRole("dialog", { name: "Generate 2 Sets?" });
-    expect(confirm).toHaveTextContent("Normally about 5 AI calls");
-    expect(confirm).toHaveTextContent("Speaking: 13 text-to-speech clips, which are paid Gemini calls — at most 26");
+    expect(confirm).toHaveTextContent("Normally about 5 text reasoning calls");
+    expect(confirm).toHaveTextContent("Speaking: 13 text-to-speech clips, which are paid Qwen calls — at most 26");
     expect(mocked.startGenerateBatch).not.toHaveBeenCalled();
     await userEvent.click(within(confirm).getByRole("button", { name: "Generate 2 Sets" }));
     expect(mocked.startGenerateBatch).toHaveBeenCalledWith([

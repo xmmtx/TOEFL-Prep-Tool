@@ -213,6 +213,21 @@ describe("generateSceneImage", () => {
     expect((init.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
   });
 
+  it("converts a Qwen PNG response to the canonical WebP before publication", async () => {
+    const setId = track(uniqueSetId());
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const webp = fakeWebp(7, 8, 9);
+    const fetchImpl = vi.fn().mockResolvedValue(imagesWrap({ data: [{ b64_json: png.toString("base64") }] }));
+    const transcodeImage = vi.fn(async (_inputPath: string, outputPath: string) => {
+      fs.writeFileSync(outputPath, webp);
+    });
+
+    const image = await generateSceneImage(setId, lrFixture, { fetch: fetchImpl as never, transcodeImage });
+
+    expect(transcodeImage).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(path.join(config.dataDir, image.file))).toEqual(webp);
+  });
+
   it("writes beneath an injected dataDir while keeping the stored image.file data-relative", async () => {
     const setId = uniqueSetId();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "scene-image-root-"));

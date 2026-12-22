@@ -84,8 +84,7 @@ function readJudgeList(key: "judgesDone" | "judgesFailed", progress: ScoringProg
  *
  * The judge lists change only on a snapshot that carries progress. The server's progress accumulates
  * across checkpoints but is null until the first one with detail (judging opens with a tick that has
- * none), so a snapshot without it says nothing about the Judges and must not clear the Gemini and
- * OpenAI badges already shown.
+ * none), so a snapshot without it says nothing about the Judges and must not clear their badges.
  */
 export function projectScoringJob(
   prev: ScoringJobProjection,

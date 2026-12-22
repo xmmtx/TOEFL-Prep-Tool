@@ -33,8 +33,8 @@ type GenerateSetsDialogProps = {
   setup: SetupStatus | null;
 };
 
-// Writing a Set needs a reasoning CLI; recording Speaking and Listening audio also needs Gemini's
-// voices and ffmpeg.
+// Writing a Set needs text reasoning; recording Speaking and Listening audio also needs Qwen TTS
+// and ffmpeg.
 const GENERATION_NEEDS: Record<Section, SetupCapability> = {
   reading: "reading-writing-generation",
   writing: "reading-writing-generation",
@@ -212,12 +212,12 @@ export function GenerateSetsDialog({ open, onClose, onStart, busy, setup }: Gene
         onCancel={() => setConfirming(false)}
       >
         <p>
-          Normally about {cost.calls} AI calls; retries for variety can take that to {cost.maxCalls}. They run on your Claude or Codex
-          subscription{cost.total > BATCH_WINDOW ? `, at most ${BATCH_WINDOW} Sets at a time` : ""}.
+          Normally about {cost.calls} text reasoning calls; retries for variety can take that to {cost.maxCalls}. They use the configured
+          DeepSeek API or your Claude/Codex subscription{cost.total > BATCH_WINDOW ? `, at most ${BATCH_WINDOW} Sets at a time` : ""}.
         </p>
         {cost.clips > 0 && (
           <p>
-            Speaking: {cost.clips} text-to-speech clips, which are paid Gemini calls — at most {cost.maxClipCalls} if every clip has to be
+            Speaking: {cost.clips} text-to-speech clips, which are paid Qwen calls — at most {cost.maxClipCalls} if every clip has to be
             recorded again.
           </p>
         )}

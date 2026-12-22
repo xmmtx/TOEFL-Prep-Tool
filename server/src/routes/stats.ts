@@ -108,14 +108,14 @@ function computeWeaknesses(rows: { scoreJson: string }[]): { category: string; c
     .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 }
 
-// Mean |Gemini score - OpenAI score| over every (Attempt, Item) pair with both Judge Reports
-// persisted. An Item scored by one Judge (the other failed) is left out of both the mean and the
-// sample size. Corrupt report_json, or a report missing the matching Item, is skipped.
+// Mean absolute score delta over every (Attempt, Item) pair with both reports from one provider
+// family persisted. Historical Gemini/OpenAI pairs and current DeepSeek/Qwen pairs are supported.
+// An Item scored by only one Judge is left out; corrupt or mismatched report JSON is skipped.
 function computeJudgeAgreement(rows: { attemptId: string; itemId: string; judge: string; reportJson: string }[]): {
   avgDelta: number | null;
   sampleSize: number;
 } {
-  const byKey = new Map<string, { gemini?: number; openai?: number }>();
+  const byKey = new Map<string, { deepseek?: number; qwen?: number; gemini?: number; openai?: number }>();
   for (const row of rows) {
     let parsed: unknown;
     try {
@@ -130,13 +130,20 @@ function computeJudgeAgreement(rows: { attemptId: string; itemId: string; judge:
     if (!item || typeof item.score !== "number") continue;
     const key = `${row.attemptId}:${row.itemId}`;
     const entry = byKey.get(key) ?? {};
-    if (row.judge === "gemini") entry.gemini = item.score;
+    if (row.judge === "deepseek") entry.deepseek = item.score;
+    else if (row.judge === "qwen") entry.qwen = item.score;
+    else if (row.judge === "gemini") entry.gemini = item.score;
     else if (row.judge === "openai") entry.openai = item.score;
     byKey.set(key, entry);
   }
   const deltas: number[] = [];
-  for (const { gemini, openai } of byKey.values()) {
-    if (typeof gemini === "number" && typeof openai === "number") deltas.push(Math.abs(gemini - openai));
+  for (const scores of byKey.values()) {
+    const first = typeof scores.deepseek === "number" && typeof scores.qwen === "number"
+      ? [scores.deepseek, scores.qwen] as const
+      : typeof scores.gemini === "number" && typeof scores.openai === "number"
+        ? [scores.gemini, scores.openai] as const
+        : null;
+    if (first) deltas.push(Math.abs(first[0] - first[1]));
   }
   const sampleSize = deltas.length;
   // null, not 0, when there is nothing to average: 0 would read as perfect agreement.

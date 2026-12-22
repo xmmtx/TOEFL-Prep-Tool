@@ -43,8 +43,8 @@ describe("a finished scoring job opened fresh", () => {
   it("shows each Judge as done, with no provider and nothing undefined", () => {
     const { container } = render(<ScoringProgress job={finished({})} onRetry={() => {}} />);
     expect(screen.getByText("Scored")).toBeTruthy();
-    expect(screen.getByText("Gemini done")).toBeTruthy();
-    expect(screen.getByText("OpenAI done")).toBeTruthy();
+    expect(screen.getByText("Qwen done")).toBeTruthy();
+    expect(screen.getByText("DeepSeek done")).toBeTruthy();
     expect(container.textContent).not.toMatch(/undefined|null|Claude|Codex|HTTP/);
   });
 
@@ -64,7 +64,7 @@ describe("a finished scoring job opened fresh", () => {
       startError: null,
     });
     const { container } = render(<ScoringProgress job={{ ...done, elapsedMs: 0 }} onRetry={() => {}} />);
-    expect(screen.getByText("OpenAI done")).toBeTruthy();
+    expect(screen.getByText("DeepSeek done")).toBeTruthy();
     expect(container.textContent).not.toMatch(/Claude|Codex|HTTP/);
   });
 
@@ -72,7 +72,7 @@ describe("a finished scoring job opened fresh", () => {
     const { container } = render(
       <ScoringProgress job={finished({ progress: { judgesDone: ["gemini"], judgesFailed: ["openai"] } })} onRetry={() => {}} />,
     );
-    expect(screen.getByText("OpenAI failed")).toBeTruthy();
+    expect(screen.getByText("DeepSeek failed")).toBeTruthy();
     expect(container.textContent).not.toMatch(/undefined|null|Claude|Codex|HTTP/);
   });
 });

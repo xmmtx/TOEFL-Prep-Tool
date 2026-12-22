@@ -154,7 +154,8 @@ export function buildRescoreRequest(taskType: string, rescoreItems: ItemVM[]): S
   return null;
 }
 
-const ALL_JUDGES = ["gemini", "openai", "deepseek", "qwen"] as const;
+const CURRENT_JUDGES = ["deepseek", "qwen"] as const;
+const LEGACY_JUDGES = ["gemini", "openai"] as const;
 
 /**
  * The Judge Reports persisted for one Item. A Judge that failed has no row (judge_reports is
@@ -179,8 +180,12 @@ export function judgesForItem(judgeReports: JudgeReportVM[], itemId: string): Ju
 }
 
 export function judgesFailedFor(judgeReports: JudgeReportVM[], itemId: string): string[] {
-  const present = new Set(judgeReports.filter((jr) => jr.itemId === itemId).map((jr) => jr.judge));
-  return ALL_JUDGES.filter((j) => !present.has(j));
+  const reports = judgeReports.filter((report) => report.itemId === itemId);
+  const present = new Set(reports.map((report) => report.judge));
+  const judges = reports.some((report) => report.judge === "gemini" || report.judge === "openai")
+    ? LEGACY_JUDGES
+    : CURRENT_JUDGES;
+  return judges.filter((judge) => !present.has(judge));
 }
 
 export function parseDeliveryReport(raw: string | null): DeliveryReport | null {

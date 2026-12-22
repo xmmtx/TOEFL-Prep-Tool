@@ -7,6 +7,7 @@ import {
   safeResponseJson,
   safeParseReport,
   withJudgeRetries,
+  type JudgeLabel,
   type JudgeCallResult,
   type OpenAiTextJudgeDeps,
 } from "./index.js";
@@ -41,7 +42,7 @@ export async function judgeSpeaking(
   const prompt = composeSpeakingJudgePrompt(input.taskType, input.items);
 
   if (judge === "gemini") {
-    const report = await requestSpeakingReport("gemini", prompt, (p) => qwenOmniAudioCall(p, input.items, fetchImpl, input.signal), input.signal, delay);
+    const report = await requestSpeakingReport("qwen", prompt, (p) => qwenOmniAudioCall(p, input.items, fetchImpl, input.signal), input.signal, delay);
     return {
       report: stamp(report, "qwen", input.taskType),
       mode: "audio",
@@ -63,7 +64,7 @@ export async function judgeSpeakingTextFallback(
     input.items,
     "text"
   );
-  const report = await requestSpeakingReport("openai", fallbackPrompt, async (value) => {
+  const report = await requestSpeakingReport("deepseek", fallbackPrompt, async (value) => {
     try {
       const result = await requestDeepSeekJson({
         prompt: value,
@@ -94,7 +95,7 @@ function stamp(report: JudgeReport, judge: "gemini" | "openai" | "deepseek" | "q
 // correction note appended, over any raw call: Gemini audio, OpenAI audio, or the Text Fallback's
 // HTTP leg. Exported for the speaking calibration script.
 export async function requestSpeakingReport(
-  judge: "gemini" | "openai",
+  judge: JudgeLabel,
   prompt: string,
   call: (prompt: string) => Promise<JudgeCallResult>,
   signal?: AbortSignal,

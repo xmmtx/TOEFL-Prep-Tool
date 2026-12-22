@@ -484,9 +484,10 @@ describe("GET /summary", () => {
     });
   });
 
-  it("judgeAgreement averages |gemini-openai| across matched (attempt,item) pairs only; unmatched single-judge rows are excluded, corrupt rows are skipped", async () => {
+  it("judgeAgreement averages current and historical Judge pairs; unmatched single-judge rows are excluded, corrupt rows are skipped", async () => {
     ctx.repo.createAttempt({ id: "att-j", kind: "writing", mode: "drill", setId: "wri-1", isRepeat: false });
-    const rpt = (judge: "gemini" | "openai", itemId: string, score: number) =>
+    ctx.repo.createAttempt({ id: "att-new", kind: "writing", mode: "drill", setId: "wri-2", isRepeat: false });
+    const rpt = (judge: "gemini" | "openai" | "deepseek" | "qwen", itemId: string, score: number) =>
       JSON.stringify({ judge, taskType: "email", items: [{ itemId, score, dimensions: [], deductions: [] }] });
     ctx.repo.insertJudgeReport({ attemptId: "att-j", itemId: "item-a", judge: "gemini", reportJson: rpt("gemini", "item-a", 4) });
     ctx.repo.insertJudgeReport({ attemptId: "att-j", itemId: "item-a", judge: "openai", reportJson: rpt("openai", "item-a", 3) });
@@ -496,12 +497,14 @@ describe("GET /summary", () => {
     ctx.repo.insertJudgeReport({ attemptId: "att-j", itemId: "item-c", judge: "gemini", reportJson: rpt("gemini", "item-c", 2) });
     // Corrupt row must not crash the route.
     ctx.repo.insertJudgeReport({ attemptId: "att-j", itemId: "item-d", judge: "openai", reportJson: "{not valid json" });
+    ctx.repo.insertJudgeReport({ attemptId: "att-new", itemId: "item-x", judge: "deepseek", reportJson: rpt("deepseek", "item-x", 5) });
+    ctx.repo.insertJudgeReport({ attemptId: "att-new", itemId: "item-x", judge: "qwen", reportJson: rpt("qwen", "item-x", 2.5) });
 
     const res = await ctx.app.request("/summary");
     expect(res.status).toBe(200);
     const body = (await res.json()) as StatsSummaryVM;
-    expect(body.judgeAgreement.sampleSize).toBe(2);
-    expect(body.judgeAgreement.avgDelta).toBeCloseTo((1 + 0.5) / 2);
+    expect(body.judgeAgreement.sampleSize).toBe(3);
+    expect(body.judgeAgreement.avgDelta).toBeCloseTo((1 + 0.5 + 2.5) / 3);
   });
 });
 

@@ -301,7 +301,7 @@ async function scoreEssay(
   const result = {
     taskType, report,
     judges: judgeReports.map((r) => ({ judge: r.judge, score: r.items[0].score, dimensions: r.items[0].dimensions, deductions: r.items[0].deductions })),
-    judgesFailed,
+    judgesFailed: judgesFailed.map((judge) => judge === "openai" ? "deepseek" : "qwen"),
   };
   session.persist((writes) => {
     onProgress?.({ stage: "persisting" });
@@ -492,10 +492,10 @@ async function scoreSpeaking(
     taskType,
     report: { ...report, items: [...report.items, ...silentReportItems] },
     judges: fulfilled.map((f) => ({
-      judge: f.judge, mode: f.value.mode,
+      judge: f.value.report.judge, mode: f.value.mode,
       items: f.value.report.items.map((i) => ({ itemId: i.itemId, score: i.score, dimensions: i.dimensions, deductions: i.deductions })),
     })),
-    judgesFailed,
+    judgesFailed: judgesFailed.map((judge) => judge === "openai" ? "deepseek" : "qwen"),
     // The target and word diff (Listen and Repeat) or question (Interview) the client shows beside
     // each score; ScoreReport is task-agnostic and carries neither.
     items: [

@@ -976,7 +976,7 @@ export function buildAttemptsRoutes(deps: AttemptsRouteDeps) {
         }
         return {
           itemId: row.item_id,
-          judge: row.judge as "gemini" | "openai",
+          judge: row.judge as "gemini" | "openai" | "deepseek" | "qwen",
           mode: report?.mode,
           report,
         };
