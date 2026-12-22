@@ -301,6 +301,14 @@ function readApiOrigin(
   return url.origin;
 }
 
+function readOptionalApiOrigin(
+  env: Readonly<Record<string, string | undefined>>,
+  variable: string,
+): string | undefined {
+  const value = readOptionalCredential(env, variable);
+  return value === undefined ? undefined : readApiOrigin({ [variable]: value }, variable, "");
+}
+
 function readOptionalCredential(
   env: Readonly<Record<string, string | undefined>>,
   variable: string,
@@ -310,12 +318,14 @@ function readOptionalCredential(
 }
 
 export function readModelProviderConfig(env: Readonly<Record<string, string | undefined>>) {
+  const qwenBaseUrl = readApiOrigin(env, "QWEN_BASE_URL", "https://dashscope.aliyuncs.com");
   return {
     deepseekKey: readOptionalCredential(env, "DEEPSEEK_API_KEY"),
     deepseekBaseUrl: readApiOrigin(env, "DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
     deepseekModel: readNonBlank(env, "DEEPSEEK_MODEL", "deepseek-flash"),
     qwenKey: readOptionalCredential(env, "QWEN_API_KEY"),
-    qwenBaseUrl: readApiOrigin(env, "QWEN_BASE_URL", "https://dashscope.aliyuncs.com"),
+    qwenBaseUrl,
+    qwenCompatibleBaseUrl: readOptionalApiOrigin(env, "QWEN_COMPATIBLE_BASE_URL") ?? qwenBaseUrl,
     qwenJudgeModel: readNonBlank(env, "QWEN_JUDGE_MODEL", "qwen3.8-flash"),
     qwenOmniModel: readNonBlank(env, "QWEN_OMNI_MODEL", "qwen3.8-omni-flash"),
     qwenAudioUnderstandingModel: readNonBlank(

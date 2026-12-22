@@ -120,7 +120,7 @@ export async function judgeEssay(
         parse: (candidate) => candidate,
         route: "deepseek-essay-judge",
         signal: input.signal,
-      });
+      }, { fetchImpl });
       return { ok: true, text: JSON.stringify(result.value) };
     } catch (error) {
       if (!(error instanceof DeepSeekCallError)) throw error;
@@ -419,11 +419,12 @@ export async function qwenTextCall(
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
 ): Promise<JudgeCallResult> {
+  if (!config.qwenKey || !config.qwenCompatibleBaseUrl) throw new JudgeError("qwen", "config");
   const startedAt = Date.now();
-  const response = await fetchImpl(`${config.qwenBaseUrl}/compatible-mode/v1/chat/completions`, {
+  const response = await fetchImpl(`${config.qwenCompatibleBaseUrl}/compatible-mode/v1/chat/completions`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${config.qwenKey ?? ""}`,
+      Authorization: `Bearer ${config.qwenKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({

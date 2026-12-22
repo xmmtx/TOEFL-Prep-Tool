@@ -408,7 +408,7 @@ async function scoreSpeaking(
   const { fulfilled, judgesFailed, deepseekJudgeProvider } = await runJudges(
     (judge) => judgeSpeaking(judge, {
       taskType,
-      items: judge === "gemini" ? judgeItems : judgeItems.map((it) => ({ ...it, audioPath: toMp3Path(it.audioPath) })),
+      items: judgeItems.map((it) => ({ ...it, audioPath: toMp3Path(it.audioPath) })),
       ...(signal ? { signal } : {}),
     }),
     { onProgress, signal },

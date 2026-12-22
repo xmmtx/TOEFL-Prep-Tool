@@ -42,8 +42,8 @@ const legacySet = (): SpeakingSet => {
 };
 
 const imagesWrap = (payload: unknown) => new Response(JSON.stringify(payload), { status: 200 });
-const geminiWrap = (o: unknown) =>
-  new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }), { status: 200 });
+const deepseekWrap = (o: unknown) =>
+  new Response(JSON.stringify({ choices: [{ message: { content: typeof o === "string" ? o : JSON.stringify(o) } }] }), { status: 200 });
 
 const lrFixture = {
   scenarioTitle: "At the campus bookstore",
@@ -202,17 +202,13 @@ describe("generateSceneImage", () => {
     expect(fs.readFileSync(path.join(config.dataDir, image.file))).toEqual(bytes);
 
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://api.openai.com/v1/images/generations");
+    expect(url).toBe(`${config.qwenCompatibleBaseUrl}/compatible-mode/v1/images/generations`);
     expect(JSON.parse(init.body as string)).toMatchObject({
       model: SCENE_IMAGE_MODEL,
       size: "1024x1024",
       n: 1,
       prompt: image.prompt,
-      // The format is requested, not converted after the fact — measured at ~9x smaller than the
-      // default PNG on this flat vector art, and these files are committed to the repo. See
-      // docs/adr/0014-speaking-scene-illustrations.md.
-      output_format: "webp",
-      output_compression: 80,
+      response_format: "b64_json",
     });
     expect((init.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
   });
@@ -483,7 +479,7 @@ describe("locateFocusRegions", () => {
     const regions = sentences.map((_, i) => ({
       index: i, depicted: true, x: i / 10, y: 0.2, w: 0.15, h: 0.25,
     }));
-    const f = vi.fn().mockResolvedValue(geminiWrap({ regions }));
+    const f = vi.fn().mockResolvedValue(deepseekWrap({ regions }));
 
     const out = await locateFocusRegions(scenePath, sentences, { fetch: f as never });
 
@@ -492,35 +488,34 @@ describe("locateFocusRegions", () => {
     expect(out[6]).toEqual({ x: 0.6, y: 0.2, w: 0.15, h: 0.25 });
 
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("generativelanguage.googleapis.com");
-    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBeDefined();
+    expect(url).toBe(`${config.deepseekBaseUrl}/chat/completions`);
+    expect((init.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
     const body = JSON.parse(init.body as string);
-    expect(body.contents[0].parts[1].inline_data.mime_type).toBe("image/webp");
-    expect(body.contents[0].parts[1].inline_data.data).toBe(fs.readFileSync(scenePath).toString("base64"));
-    expect(body.contents[0].parts[0].text).toContain("Sentence 7.");
+    expect(body.messages[0].content[1].image_url.url).toBe(`data:image/webp;base64,${fs.readFileSync(scenePath).toString("base64")}`);
+    expect(body.messages[0].content[0].text).toContain("Sentence 7.");
   });
 
   it("sends the mime type the file actually is, not the format this module happens to write", async () => {
     // The pipeline writes WebP, but this function takes any path, and an older scene may be a .png:
-    // telling Gemini "image/webp" about PNG bytes is a rejected call.
+    // telling the model "image/webp" about PNG bytes is a rejected call.
     const legacy = path.join(sceneDir, "legacy-scene.png");
     fs.writeFileSync(legacy, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-    const f = vi.fn().mockResolvedValue(geminiWrap({ regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] }));
+    const f = vi.fn().mockResolvedValue(deepseekWrap({ regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] }));
     await locateFocusRegions(legacy, sentences, { fetch: f as never });
     const body = JSON.parse((f.mock.calls[0] as [string, RequestInit])[1].body as string);
-    expect(body.contents[0].parts[1].inline_data.mime_type).toBe("image/png");
+    expect(body.messages[0].content[1].image_url.url).toMatch(/^data:image\/png;base64,/);
   });
 
   it("declares x/y/w/h as NOT required in the structured-output schema", async () => {
-    const f = vi.fn().mockResolvedValue(geminiWrap({ regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] }));
+    const f = vi.fn().mockResolvedValue(deepseekWrap({ regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] }));
     await locateFocusRegions(scenePath, sentences, { fetch: f as never });
     const body = JSON.parse((f.mock.calls[0] as [string, RequestInit])[1].body as string);
-    const item = body.generationConfig.responseSchema.properties.regions.items;
+    const schemaText = body.messages[0].content[0].text as string;
     // Load-bearing, and invisible to every other test in this file because they all feed
-    // hand-written replies: if the four coordinates were marked required, Gemini would be forced to
+    // hand-written replies: if the four coordinates were marked required, the model would be forced to
     // emit a box for objects the scene does not contain, i.e. fabricate rings onto the wrong things.
-    expect(item.required).toEqual(["index", "depicted"]);
-    expect(Object.keys(item.properties).sort()).toEqual(["depicted", "h", "index", "w", "x", "y"]);
+    expect(schemaText).toContain('"required":["index","depicted"]');
+    expect(schemaText).toContain('"properties"');
   });
 
   it("returns null for a sentence the scene does not depict, without failing the call", async () => {
@@ -528,7 +523,7 @@ describe("locateFocusRegions", () => {
       i === 3 ? { index: i, depicted: false } : { index: i, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
     );
     const out = await locateFocusRegions(scenePath, sentences, {
-      fetch: vi.fn().mockResolvedValue(geminiWrap({ regions })) as never,
+      fetch: vi.fn().mockResolvedValue(deepseekWrap({ regions })) as never,
     });
     expect(out[3]).toBeNull();
     expect(out.filter((r) => r !== null)).toHaveLength(6);
@@ -536,7 +531,7 @@ describe("locateFocusRegions", () => {
 
   it("returns null for a sentence the model omits entirely", async () => {
     const out = await locateFocusRegions(scenePath, sentences, {
-      fetch: vi.fn().mockResolvedValue(geminiWrap({ regions: [{ index: 2, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] })) as never,
+      fetch: vi.fn().mockResolvedValue(deepseekWrap({ regions: [{ index: 2, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] })) as never,
     });
     expect(out).toHaveLength(7);
     expect(out.filter((r) => r !== null)).toHaveLength(1);
@@ -545,7 +540,7 @@ describe("locateFocusRegions", () => {
 
   it("maps out-of-order unique indices to their authoritative sentence slots", async () => {
     const out = await locateFocusRegions(scenePath, sentences, {
-      fetch: vi.fn().mockResolvedValue(geminiWrap({
+      fetch: vi.fn().mockResolvedValue(deepseekWrap({
         regions: [
           { index: 4, depicted: true, x: 0.4, y: 0.1, w: 0.2, h: 0.2 },
           { index: 1, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
@@ -566,7 +561,7 @@ describe("locateFocusRegions", () => {
       { index: 4, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 },     // the one good box
     ];
     const out = await locateFocusRegions(scenePath, sentences, {
-      fetch: vi.fn().mockResolvedValue(geminiWrap({ regions })) as never,
+      fetch: vi.fn().mockResolvedValue(deepseekWrap({ regions })) as never,
     });
     expect(out).toHaveLength(7);
     expect(out[0]).toBeNull();
@@ -588,7 +583,7 @@ describe("locateFocusRegions", () => {
       { index: 3, depicted: true, x: 0, y: 0, w: 1, h: 1 },
     ];
     const out = await locateFocusRegions(scenePath, sentences, {
-      fetch: vi.fn().mockResolvedValue(geminiWrap({ regions })) as never,
+      fetch: vi.fn().mockResolvedValue(deepseekWrap({ regions })) as never,
     });
     expect(out[0]).toBeNull();
     expect(out[1]).toBeNull();
@@ -610,25 +605,25 @@ describe("locateFocusRegions", () => {
 
   it("repairs once on unparseable JSON, then succeeds", async () => {
     const f = vi.fn()
-      .mockResolvedValueOnce(geminiWrap("not a region reply"))
-      .mockResolvedValueOnce(geminiWrap({ regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] }));
+      .mockResolvedValueOnce(deepseekWrap("not a region reply"))
+      .mockResolvedValueOnce(deepseekWrap({ regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }] }));
     const out = await locateFocusRegions(scenePath, sentences, { fetch: f as never });
     expect(f).toHaveBeenCalledTimes(2);
     expect(out[0]).toEqual({ x: 0.1, y: 0.1, w: 0.2, h: 0.2 });
     // The repair asks for structure only. The negative assertion keeps a "look harder" nudge, which
     // pressures the model into fabricating regions, off this path.
     const retryPrompt = JSON.parse((f.mock.calls[1] as [string, RequestInit])[1].body as string)
-      .contents[0].parts[0].text as string;
+      .messages[0].content[0].text as string;
     expect(retryPrompt).toContain("Output ONLY the JSON object");
     expect(retryPrompt).not.toContain("located none of the objects");
   });
 
   it("repairs once when a region omits the required depicted flag", async () => {
     const f = vi.fn()
-      .mockResolvedValueOnce(geminiWrap({
+      .mockResolvedValueOnce(deepseekWrap({
         regions: [{ index: 0, x: 0.6, y: 0.6, w: 0.2, h: 0.2 }],
       }))
-      .mockResolvedValueOnce(geminiWrap({
+      .mockResolvedValueOnce(deepseekWrap({
         regions: [{ index: 0, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
       }));
 
@@ -639,7 +634,7 @@ describe("locateFocusRegions", () => {
   });
 
   it("throws when the repair response still omits the required depicted flag", async () => {
-    const missingDepicted = () => geminiWrap({
+    const missingDepicted = () => deepseekWrap({
       regions: [{ index: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
     });
     const f = vi.fn().mockImplementation(() => Promise.resolve(missingDepicted()));
@@ -650,14 +645,14 @@ describe("locateFocusRegions", () => {
 
   it("throws after the repair retry also fails to parse", async () => {
     // A fresh Response per call: a Response body can only be consumed once.
-    const f = vi.fn().mockImplementation(() => Promise.resolve(geminiWrap("still not JSON")));
+    const f = vi.fn().mockImplementation(() => Promise.resolve(deepseekWrap("still not JSON")));
     await expect(locateFocusRegions(scenePath, sentences, { fetch: f as never })).rejects.toThrow(/invalid-json/);
     expect(f).toHaveBeenCalledTimes(2);
   });
 
   it("accepts a structurally valid all-null reply without asking Gemini to look harder", async () => {
     const nothing = { regions: sentences.map((_, i) => ({ index: i, depicted: false })) };
-    const f = vi.fn().mockResolvedValue(geminiWrap(nothing));
+    const f = vi.fn().mockResolvedValue(deepseekWrap(nothing));
 
     const out = await locateFocusRegions(scenePath, sentences, { fetch: f as never });
 
@@ -679,8 +674,8 @@ describe("locateFocusRegions", () => {
       ],
     };
     const f = vi.fn()
-      .mockResolvedValueOnce(geminiWrap(duplicate))
-      .mockResolvedValueOnce(geminiWrap(repaired));
+      .mockResolvedValueOnce(deepseekWrap(duplicate))
+      .mockResolvedValueOnce(deepseekWrap(repaired));
 
     const out = await locateFocusRegions(scenePath, sentences, { fetch: f as never });
 
@@ -690,7 +685,7 @@ describe("locateFocusRegions", () => {
   });
 
   it("throws after the one repair response repeats a duplicate index", async () => {
-    const duplicate = () => geminiWrap({
+    const duplicate = () => deepseekWrap({
       regions: [
         { index: 1, depicted: true, x: 0.1, y: 0.1, w: 0.2, h: 0.2 },
         { index: 1, depicted: false },

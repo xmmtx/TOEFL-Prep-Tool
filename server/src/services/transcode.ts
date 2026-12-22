@@ -83,6 +83,16 @@ export async function transcodeWebmToMp3(
   if (code !== 0) throw new TranscodeError(`ffmpeg exited ${code}: ${stderr.slice(-500)}`);
 }
 
+/** Converts a provider image to the bank's canonical WebP format. Rejects with TranscodeError. */
+export async function transcodeImageToWebp(inputPath: string, outputPath: string, options: MediaToolOptions = {}): Promise<void> {
+  const { code, stderr } = await runMediaTool(
+    "ffmpeg",
+    ["-y", "-i", inputPath, "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", outputPath],
+    options,
+  );
+  if (code !== 0) throw new TranscodeError(`ffmpeg exited ${code}: ${stderr.slice(-500)}`);
+}
+
 /** A file's whole duration in seconds, from ffprobe. Rejects with TranscodeError. */
 export async function probeDurationSec(filePath: string, options: MediaToolOptions = {}): Promise<number> {
   const { code, stdout, stderr } = await runMediaTool(

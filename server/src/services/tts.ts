@@ -215,7 +215,7 @@ function openaiTts(req: TtsRequest, signal: AbortSignal): Promise<Buffer> {
 }
 
 async function qwenTts(req: TtsRequest, signal: AbortSignal): Promise<Buffer> {
-  if (!config.qwenKey) throw new TtsError("qwen", "configuration", "QWEN_API_KEY is not set");
+  if (!config.qwenKey || !config.qwenBaseUrl) throw new TtsError("qwen", "configuration", "QWEN_API_KEY or QWEN_BASE_URL is not set");
   const speakerDirection = req.speakers?.length
     ? `Use distinct, consistent voices for these speakers: ${req.speakers.map(({ speaker, voice }) => `${speaker}: ${voice}`).join("; ")}. Preserve every labeled turn in order.`
     : `Use this voice style: ${req.voice}.`;

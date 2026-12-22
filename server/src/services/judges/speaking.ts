@@ -71,7 +71,7 @@ export async function judgeSpeakingTextFallback(
         parse: (candidate) => candidate,
         route: "deepseek-speaking-judge",
         signal: input.signal,
-      });
+      }, { fetchImpl });
       return { ok: true, text: JSON.stringify(result.value) };
     } catch (error) {
       if (!(error instanceof DeepSeekCallError)) throw error;
@@ -163,7 +163,7 @@ async function qwenOmniAudioCall(
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
 ): Promise<JudgeCallResult> {
-  if (!config.qwenKey) throw new JudgeError("qwen", "config");
+  if (!config.qwenKey || !config.qwenCompatibleBaseUrl) throw new JudgeError("qwen", "config");
   const content: Array<{ type: "text"; text: string } | { type: "input_audio"; input_audio: { data: string; format: "mp3" } }> = [
     { type: "text", text: prompt },
   ];
@@ -173,7 +173,7 @@ async function qwenOmniAudioCall(
     content.push({ type: "input_audio", input_audio: { data: `data:audio/mpeg;base64,${base64Audio}`, format: "mp3" } });
   }
   const startedAt = Date.now();
-  const response = await fetchImpl(`${config.qwenBaseUrl}/compatible-mode/v1/chat/completions`, {
+  const response = await fetchImpl(`${config.qwenCompatibleBaseUrl}/compatible-mode/v1/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${config.qwenKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({

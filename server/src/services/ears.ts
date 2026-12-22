@@ -225,8 +225,8 @@ async function qwenEarsCall(
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; cause?: RejectedRequestCause }> {
-  if (!config.qwenKey || !config.qwenAudioUnderstandingModel) {
-    throw new EarsError("config", "configuration", "configuration unavailable (QWEN_API_KEY or QWEN_AUDIO_UNDERSTANDING_MODEL not set)");
+  if (!config.qwenKey || !config.qwenBaseUrl || !config.qwenAudioUnderstandingModel) {
+    throw new EarsError("config", "configuration", "configuration unavailable (QWEN_API_KEY, QWEN_BASE_URL or QWEN_AUDIO_UNDERSTANDING_MODEL not set)");
   }
   let res: Response;
   try {

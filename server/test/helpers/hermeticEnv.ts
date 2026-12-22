@@ -47,6 +47,7 @@ export const PINNED: Readonly<Record<string, string>> = {
   GEMINI_JUDGE_MODEL: "test-gemini-judge-model",
   OPENAI_JUDGE_MODEL: "test-openai-judge-model",
   OPENAI_AUDIO_JUDGE_MODEL: "test-openai-audio-judge-model",
+  DEEPSEEK_API_KEY: "test-deepseek-api-key",
   QWEN_API_KEY: "test-qwen-api-key",
   CLAUDE_BIN: "/nonexistent/toefl-prep-tool-test/claude",
   CODEX_BIN: "/nonexistent/toefl-prep-tool-test/codex",

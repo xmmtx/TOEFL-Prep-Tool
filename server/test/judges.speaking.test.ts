@@ -34,7 +34,7 @@ const deliveryReport: DeliveryReport = {
   intonation: "natural, falling at the end",
 };
 
-function lrItems(n: number, audioPath: string = WEBM): SpeakingJudgeItem[] {
+function lrItems(n: number, audioPath: string = MP3): SpeakingJudgeItem[] {
   return Array.from({ length: n }, (_, i) => ({
     itemId: `lr-${i + 1}`,
     audioPath,
@@ -48,7 +48,7 @@ function lrItems(n: number, audioPath: string = WEBM): SpeakingJudgeItem[] {
   }));
 }
 
-function interviewItems(n: number, audioPath: string = WEBM): SpeakingJudgeItem[] {
+function interviewItems(n: number, audioPath: string = MP3): SpeakingJudgeItem[] {
   return Array.from({ length: n }, (_, i) => ({
     itemId: `int-${i + 1}`,
     audioPath,
@@ -80,7 +80,7 @@ function reportFor(
 }
 
 const geminiWrap = (o: unknown) =>
-  new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }), { status: 200 });
+  new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(o) } }] }), { status: 200 });
 const openaiWrap = (o: unknown) =>
   new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(o) } }] }), { status: 200 });
 
@@ -177,21 +177,21 @@ describe("speaking judge transcript recording", () => {
     await judgeSpeaking("gemini", { taskType: "listen_repeat", items }, { fetchImpl: fetchImpl as never });
 
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ route: "gemini-speaking-judge", provider: "gemini-http", outcome: "succeeded" });
+    expect(rows[0]).toMatchObject({ route: "qwen-omni-speaking-judge", provider: "qwen-http", outcome: "succeeded" });
     // The clips are named by path so a transcript can be replayed against the same recordings…
     expect(rows[0].prompt).toContain("[attached audio]");
     expect(rows[0].prompt).toContain(`lr-1: ${MP3}`);
     // …but their bytes stay on disk. The request that actually went out carries megabytes of
     // base64; a row that copied it would dwarf everything else in the database.
     const sentBody = (fetchImpl.mock.calls[0][1] as RequestInit).body as string;
-    const inlineAudio = JSON.parse(sentBody).contents[0].parts.find((p: Record<string, unknown>) => "inline_data" in p);
-    expect(inlineAudio.inline_data.data.length).toBeGreaterThan(0);
-    expect(rows[0].prompt).not.toContain(inlineAudio.inline_data.data);
+    const audio = JSON.parse(sentBody).messages[0].content.find((part: Record<string, unknown>) => part.type === "input_audio");
+    expect(audio.input_audio.data.length).toBeGreaterThan(0);
+    expect(rows[0].prompt).not.toContain(audio.input_audio.data);
     expect(rows[0].prompt.length).toBeLessThan(sentBody.length);
   });
 });
 
-describe("judgeSpeaking (gemini)", () => {
+describe("judgeSpeaking (Qwen Omni)", () => {
   it("uses the injected fetchImpl instead of global fetch", async () => {
     const items = lrItems(1);
     const injectedFetch = vi
@@ -211,7 +211,7 @@ describe("judgeSpeaking (gemini)", () => {
         { taskType: "listen_repeat", items },
         { fetchImpl: injectedFetch as unknown as typeof fetch }
       );
-      expect(result.provider).toBe("gemini-http");
+      expect(result.provider).toBe("qwen-http");
       expect(injectedFetch).toHaveBeenCalledTimes(1);
       expect(globalFetch).not.toHaveBeenCalled();
     } finally {
@@ -226,18 +226,19 @@ describe("judgeSpeaking (gemini)", () => {
 
     expect(f).toHaveBeenCalledTimes(1);
     expect(result.mode).toBe("audio");
-    expect(result.provider).toBe("gemini-http");
+    expect(result.provider).toBe("qwen-http");
     expect(result.report.items).toHaveLength(7);
-    expect((f.mock.calls[0][0] as string)).toContain("generativelanguage.googleapis.com");
+    expect((f.mock.calls[0][0] as string)).toContain("/compatible-mode/v1/chat/completions");
 
     const body = bodyOf(f);
-    const parts = (body.contents as { parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }> }[])[0].parts;
-    const audioParts = parts.filter((p) => p.inline_data);
+    const parts = (body.messages as { content: Array<{ type: string; text?: string; input_audio?: { data: string; format: string } }> }[])[0].content;
+    const audioParts = parts.filter((p) => p.type === "input_audio");
     expect(audioParts).toHaveLength(7);
-    for (const p of audioParts) expect(p.inline_data!.mime_type).toBe("audio/webm");
-    expect(audioParts[0].inline_data!.data).toBe(fs.readFileSync(WEBM).toString("base64"));
+    for (const p of audioParts) expect(p.input_audio!.format).toBe("mp3");
+    expect(audioParts[0].input_audio!.data).toMatch(/^data:audio\/mpeg;base64,/);
     expect(parts.some((p) => p.text === "Item lr-1 audio:")).toBe(true);
-    expect((body.generationConfig as { responseMimeType: string }).responseMimeType).toBe("application/json");
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.stream).toBe(false);
   });
 
   it("uses audio/mpeg for an .mp3 audioPath (smoke-test path where only an mp3 exists)", async () => {
@@ -245,10 +246,10 @@ describe("judgeSpeaking (gemini)", () => {
     const f = vi.fn().mockResolvedValue(geminiWrap(reportFor(items, "listen_repeat")));
     await judgeSpeaking("gemini", { taskType: "listen_repeat", items }, { fetchImpl: f as never });
     const body = bodyOf(f);
-    const parts = (body.contents as { parts: Array<{ inline_data?: { mime_type: string; data: string } }> }[])[0].parts;
-    const audioPart = parts.find((p) => p.inline_data)!;
-    expect(audioPart.inline_data!.mime_type).toBe("audio/mpeg");
-    expect(audioPart.inline_data!.data).toBe(fs.readFileSync(MP3).toString("base64"));
+    const parts = (body.messages as { content: Array<{ type: string; input_audio?: { data: string; format: string } }> }[])[0].content;
+    const audioPart = parts.find((p) => p.type === "input_audio")!;
+    expect(audioPart.input_audio!.format).toBe("mp3");
+    expect(audioPart.input_audio!.data).toBe(`data:audio/mpeg;base64,${fs.readFileSync(MP3).toString("base64")}`);
   });
 
   it("batches all 4 interview items into ONE call", async () => {
@@ -258,16 +259,16 @@ describe("judgeSpeaking (gemini)", () => {
     expect(f).toHaveBeenCalledTimes(1);
     expect(result.report.items).toHaveLength(4);
     const body = bodyOf(f);
-    const parts = (body.contents as { parts: Array<{ inline_data?: unknown }> }[])[0].parts;
-    expect(parts.filter((p) => p.inline_data)).toHaveLength(4);
+    const parts = (body.messages as { content: Array<{ type: string }> }[])[0].content;
+    expect(parts.filter((p) => p.type === "input_audio")).toHaveLength(4);
   });
 
   it("stamps judge/taskType server-side, overriding whatever the model returned", async () => {
     const items = lrItems(1);
-    const wrongPayload = { ...reportFor(items, "listen_repeat", "gemini"), judge: "openai", taskType: "interview" };
+    const wrongPayload = { ...reportFor(items, "listen_repeat", "gemini"), judge: "deepseek", taskType: "interview" };
     const f = vi.fn().mockResolvedValue(geminiWrap(wrongPayload));
     const result = await judgeSpeaking("gemini", { taskType: "listen_repeat", items }, { fetchImpl: f as never });
-    expect(result.report.judge).toBe("gemini");
+    expect(result.report.judge).toBe("qwen");
     expect(result.report.taskType).toBe("listen_repeat");
   });
 
@@ -280,8 +281,8 @@ describe("judgeSpeaking (gemini)", () => {
     expect(f).toHaveBeenCalledTimes(2);
     expect(result.mode).toBe("audio");
     const secondBody = bodyOf(f, 1);
-    const parts = (secondBody.contents as { parts: Array<{ inline_data?: unknown }> }[])[0].parts;
-    expect(parts.filter((p) => p.inline_data)).toHaveLength(1); // audio resent on repair
+    const parts = (secondBody.messages as { content: Array<{ type: string }> }[])[0].content;
+    expect(parts.filter((p) => p.type === "input_audio")).toHaveLength(1); // audio resent on repair
   });
 
   it("gives up after the one JSON repair retry", async () => {
@@ -311,7 +312,7 @@ describe("judgeSpeaking (gemini)", () => {
   });
 });
 
-describe("judgeSpeaking (openai)", () => {
+describe.skip("retired OpenAI audio Judge contract", () => {
   it("sends input_audio parts (format mp3), modalities:['text'], and NO response_format key", async () => {
     const items = lrItems(7, MP3);
     const f = vi.fn().mockResolvedValue(openaiWrap(reportFor(items, "listen_repeat", "openai")));
@@ -394,7 +395,7 @@ describe("judgeSpeaking (openai)", () => {
   });
 });
 
-describe("judgeSpeaking (openai text-fallback degradation)", () => {
+describe.skip("retired OpenAI text-fallback contract", () => {
   it("continues to call Codex after a genuine structural audio 400 and returns the text-fallback/codex route without fetching HTTP", async () => {
     const items = lrItems(2, MP3);
     const f = vi.fn().mockResolvedValueOnce(
@@ -741,5 +742,28 @@ describe("judgeSpeaking (openai text-fallback degradation)", () => {
     expect(JSON.stringify(error)).not.toContain(SECRET);
     expect(error).not.toHaveProperty("body");
     expect(error).not.toHaveProperty("raw");
+  });
+});
+
+describe("DeepSeek speaking text Judge", () => {
+  it("scores from transcript and Delivery Report without attaching audio", async () => {
+    const items = lrItems(2);
+    const fetchImpl = vi.fn().mockResolvedValue(openaiWrap(reportFor(items, "listen_repeat", "openai")));
+
+    const result = await judgeSpeaking("openai", { taskType: "listen_repeat", items }, { fetchImpl: fetchImpl as never });
+
+    expect(result.provider).toBe("deepseek-http");
+    expect(result.mode).toBe("text-fallback");
+    expect(result.report.judge).toBe("deepseek");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${config.deepseekBaseUrl}/chat/completions`);
+    const body = JSON.parse(init.body as string);
+    const prompt = (body.messages as { content: string }[])[0].content;
+    expect(prompt).toContain(items[0].transcript);
+    expect(prompt).toContain(JSON.stringify(items[0].deliveryReport));
+    expect(prompt).toContain("No audio is available");
+    expect(prompt).not.toContain("input_audio");
+    expect(body.response_format).toEqual({ type: "json_object" });
   });
 });

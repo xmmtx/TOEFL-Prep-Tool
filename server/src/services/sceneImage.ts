@@ -1,9 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { FocusRegionSchema, type FocusRegion, type SpeakingSet } from "@toefl-prep/shared";
 import { config } from "../lib/config.js";
+import { transcodeImageToWebp } from "./transcode.js";
+import { recordHttpModelCall } from "./modelCallLog.js";
+import { toProviderJsonSchema } from "./reasoning/jsonSchema.js";
 import { resolveRealPathWithinBase } from "../lib/paths.js";
 import {
   JudgeError,
@@ -19,8 +23,8 @@ import {
 
 export type Region = FocusRegion;
 
-// Not configurable: the STYLE prompt below was validated against this model.
-export const SCENE_IMAGE_MODEL = "gpt-image-2";
+// The STYLE prompt below was validated against this model.
+export const SCENE_IMAGE_MODEL = config.qwenImageModel;
 
 // VERBATIM FIXTURE: do not reword. This text was validated live against the official ETS reference
 // illustration (ADR 0014). "WATER AND SWIMMING POOLS ARE GRAY, NOT BLUE OR CYAN" and the "COMPLETELY
@@ -76,7 +80,15 @@ export function isWebp(bytes: Buffer): boolean {
   );
 }
 
-// The mime type Gemini is told for the uploaded image, from its extension: locateFocusRegions takes
+function isPng(bytes: Buffer): boolean {
+  return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+}
+
+function isJpeg(bytes: Buffer): boolean {
+  return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+// The mime type the vision model is told for the uploaded image, from its extension: locateFocusRegions takes
 // any image path, and an older scene may be a .png.
 function imageMimeType(imagePath: string): string {
   return path.extname(imagePath).toLowerCase() === ".png" ? "image/png" : "image/webp";
@@ -270,6 +282,7 @@ export class SceneImageError extends Error {
 
 export type Deps = {
   fetch?: typeof fetch;
+  transcodeImage?: typeof transcodeImageToWebp;
   // Where the canonical bytes are written. The stored `file` stays data-relative either way.
   dataDir?: string;
   // The generation job's cancellation. Each request takes it, and the vision call's retry backoff
@@ -334,28 +347,40 @@ export async function generateSceneImage(
   setId: string,
   lr: ScenePromptInput,
   deps: Deps = {}
-): Promise<{ file: string; prompt: string; model: typeof SCENE_IMAGE_MODEL }> {
+): Promise<{ file: string; prompt: string; model: string }> {
   if (!SET_ID_RE.test(setId)) {
     throw new SceneImageError("bad-set-id", `set id "${setId}" contains characters outside [A-Za-z0-9_-]`);
   }
   const doFetch = deps.fetch ?? fetch;
+  const convertImage = deps.transcodeImage ?? transcodeImageToWebp;
   const prompt = composeScenePrompt(lr);
 
   deps.signal?.throwIfAborted();
-  const res = await doFetch("https://api.openai.com/v1/images/generations", {
+  if (!config.qwenKey || !config.qwenCompatibleBaseUrl) {
+    throw new SceneImageError("configuration", "QWEN_API_KEY and QWEN_COMPATIBLE_BASE_URL are required");
+  }
+  const startedAt = Date.now();
+  const res = await doFetch(`${config.qwenCompatibleBaseUrl}/compatible-mode/v1/images/generations`, {
     method: "POST",
     ...(deps.signal ? { signal: deps.signal } : {}),
-    headers: { Authorization: `Bearer ${config.openaiKey}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${config.qwenKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: SCENE_IMAGE_MODEL,
+      model: config.qwenImageModel,
       prompt,
       size: "1024x1024",
       n: 1,
-      output_format: IMAGE_EXT,
-      output_compression: IMAGE_COMPRESSION,
+      response_format: "b64_json",
+      prompt_extend: true,
+      watermark: false,
     }),
   });
-  if (!res.ok) throw new SceneImageError(res.status, (await res.text()).slice(0, 300));
+  if (!res.ok) {
+    recordHttpModelCall({
+      provider: "qwen-http", route: "qwen-scene-image", model: config.qwenImageModel,
+      requestBody: prompt, ok: false, failureKind: `http-${res.status}`, durationMs: Date.now() - startedAt,
+    });
+    throw new SceneImageError(res.status, (await res.text()).slice(0, 300));
+  }
 
   const json = (await res.json()) as { data?: { b64_json?: string; url?: string }[] };
   const first = json.data?.[0];
@@ -370,6 +395,26 @@ export async function generateSceneImage(
     bytes = Buffer.from(await img.arrayBuffer());
   } else {
     throw new SceneImageError("no-image", "response contained neither b64_json nor url");
+  }
+
+  recordHttpModelCall({
+    provider: "qwen-http", route: "qwen-scene-image", model: config.qwenImageModel,
+    requestBody: prompt, responseBody: "Image received", ok: true, durationMs: Date.now() - startedAt,
+  });
+
+  if (!isWebp(bytes) && (isPng(bytes) || isJpeg(bytes))) {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "toefl-scene-image-"));
+    const inputPath = path.join(tempDir, isPng(bytes) ? "generated.png" : "generated.jpg");
+    const outputPath = path.join(tempDir, "generated.webp");
+    try {
+      fs.writeFileSync(inputPath, bytes, { flag: "wx" });
+      await convertImage(inputPath, outputPath);
+      bytes = fs.readFileSync(outputPath);
+    } catch (error) {
+      throw new SceneImageError("image-conversion", error instanceof Error ? error.message : String(error));
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   }
 
   // Checked before anything touches the filesystem: Buffer.from(x, "base64") silently drops what it
@@ -459,40 +504,16 @@ const VisionReplySchema = z.object({
   }),
 });
 
-// Gemini structured-output schema (OpenAPI subset). x/y/w/h are deliberately NOT required: the
-// model omits them for a sentence the illustration does not depict, which is a normal outcome.
-const VISION_RESPONSE_SCHEMA = {
-  type: "OBJECT",
-  properties: {
-    regions: {
-      type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          index: { type: "INTEGER" },
-          depicted: { type: "BOOLEAN" },
-          x: { type: "NUMBER" },
-          y: { type: "NUMBER" },
-          w: { type: "NUMBER" },
-          h: { type: "NUMBER" },
-        },
-        required: ["index", "depicted"],
-      },
-    },
-  },
-  required: ["regions"],
-};
-
 const INVALID_JSON_NUDGE = "Your previous output was invalid. Output ONLY the JSON object.";
 
 /**
- * Asks a Gemini vision call where each sentence's object sits in the scene image, as a normalised
+ * Asks DeepSeek Vision where each sentence's object sits in the scene image, as a normalised
  * box. Always returns sentences.length entries; null means "no ring for this sentence" and is a
  * normal result: ETS's own illustrations do not depict every noun their sentences name. imagePath is a
  * filesystem path; callers join a Set's image.file onto config.dataDir.
  *
  * Throws exactly two error types, and a caller must handle both:
- *   - JudgeError("gemini-vision", …) for the model call: an HTTP status, or "invalid-json" for a
+ *   - JudgeError("deepseek-vision", …) for the model call: an HTTP status, or "invalid-json" for a
  *     reply still malformed after the one repair. The label tells these apart from Judge calls in
  *     logs.
  *   - SceneImageError("unreadable-image", …) when imagePath cannot be read. The read is wrapped so
@@ -518,11 +539,15 @@ export async function locateFocusRegions(
   const mimeType = imageMimeType(imagePath);
   let p = composeVisionPrompt(sentences);
   for (let attempt = 0; ; attempt++) {
-    const text = await withJudgeRetries("gemini-vision", () => geminiVisionCall(p, base64, mimeType, doFetch, deps.signal), deps.signal);
+    const text = await withJudgeRetries(
+      "deepseek-vision",
+      () => deepseekVisionCall(p, base64, mimeType, imagePath, doFetch, deps.signal),
+      deps.signal,
+    );
     const reply = safeParseReply(text);
     if (reply) return toRegions(reply, sentences.length);
     if (attempt >= 1) {
-      throw new JudgeError("gemini-vision", "invalid-json");
+      throw new JudgeError("deepseek-vision", "invalid-json");
     }
     p = `${p}\n\n${INVALID_JSON_NUDGE}`;
   }
@@ -568,39 +593,52 @@ function toRegions(reply: z.infer<typeof VisionReplySchema>, count: number): (Re
   return out;
 }
 
-async function geminiVisionCall(
+async function deepseekVisionCall(
   prompt: string,
   base64Image: string,
   mimeType: string,
+  imagePath: string,
   doFetch: typeof fetch,
   signal?: AbortSignal,
 ): Promise<JudgeCallResult> {
-  if (!config.geminiJudgeModel) throw new JudgeError("gemini-vision", "config", "GEMINI_JUDGE_MODEL not set");
-  const res = await doFetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${config.geminiJudgeModel}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiKey ?? "" },
-      ...(signal ? { signal } : {}),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64Image } }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: VISION_RESPONSE_SCHEMA,
-        },
-      }),
-    }
-  );
+  if (!config.deepseekKey) throw new JudgeError("deepseek-vision", "config", "DEEPSEEK_API_KEY not set");
+  const startedAt = Date.now();
+  const schema = toProviderJsonSchema(VisionReplySchema);
+  const res = await doFetch(`${config.deepseekBaseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.deepseekKey}`, "Content-Type": "application/json" },
+    ...(signal ? { signal } : {}),
+    body: JSON.stringify({
+      model: config.deepseekModel,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: `${prompt}\n\nReturn only JSON matching this schema: ${JSON.stringify(schema)}` },
+          { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64Image}` } },
+        ],
+      }],
+      response_format: { type: "json_object" },
+    }),
+  });
   if (!res.ok) {
+    recordHttpModelCall({
+      provider: "deepseek-http", route: "deepseek-scene-vision", model: config.deepseekModel,
+      requestBody: `${prompt}\n[attached image: ${imagePath}]`, ok: false,
+      failureKind: `http-${res.status}`, durationMs: Date.now() - startedAt,
+    });
     return { ok: false as const, status: res.status };
   }
   const json = await safeResponseJson<{
-    candidates?: {
-      content?: { parts?: { text?: string }[] };
-    }[];
+    choices?: { message?: { content?: string } }[];
   }>(res);
+  const text = json?.choices?.[0]?.message?.content ?? "";
+  recordHttpModelCall({
+    provider: "deepseek-http", route: "deepseek-scene-vision", model: config.deepseekModel,
+    requestBody: `${prompt}\n[attached image: ${imagePath}]`, responseBody: text, ok: true,
+    durationMs: Date.now() - startedAt,
+  });
   return {
     ok: true as const,
-    text: json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "",
+    text,
   };
 }

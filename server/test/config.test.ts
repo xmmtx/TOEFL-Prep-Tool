@@ -43,7 +43,8 @@ describe("readModelProviderConfig", () => {
       deepseekBaseUrl: "https://api.deepseek.com",
       deepseekModel: "deepseek-flash",
       qwenKey: undefined,
-      qwenBaseUrl: "https://cn-beijing.maas.qianwenaiapi.com",
+      qwenBaseUrl: "https://dashscope.aliyuncs.com",
+      qwenCompatibleBaseUrl: "https://dashscope.aliyuncs.com",
       qwenJudgeModel: "qwen3.8-flash",
       qwenOmniModel: "qwen3.8-omni-flash",
       qwenAudioUnderstandingModel: "qwen-audio-3.1-understanding",
@@ -60,14 +61,16 @@ describe("readModelProviderConfig", () => {
       DEEPSEEK_BASE_URL: "https://proxy.example.com/",
       DEEPSEEK_MODEL: "deepseek-v4-pro",
       QWEN_API_KEY: "qwen-secret",
-      QWEN_BASE_URL: "https://ap-southeast-1.maas.qianwenaiapi.com",
+      QWEN_BASE_URL: "https://dashscope-intl.aliyuncs.com",
+      QWEN_COMPATIBLE_BASE_URL: "https://workspace-123.cn-beijing.maas.aliyuncs.com",
       QWEN_AUDIO_UNDERSTANDING_MODEL: "qwen-audio-3.1-understanding-test",
     })).toMatchObject({
       deepseekKey: "deepseek-secret",
       deepseekBaseUrl: "https://proxy.example.com",
       deepseekModel: "deepseek-v4-pro",
       qwenKey: "qwen-secret",
-      qwenBaseUrl: "https://ap-southeast-1.maas.qianwenaiapi.com",
+      qwenBaseUrl: "https://dashscope-intl.aliyuncs.com",
+      qwenCompatibleBaseUrl: "https://workspace-123.cn-beijing.maas.aliyuncs.com",
       qwenAudioUnderstandingModel: "qwen-audio-3.1-understanding-test",
     });
   });
@@ -75,6 +78,7 @@ describe("readModelProviderConfig", () => {
   it.each([
     ["DEEPSEEK_BASE_URL", "http://api.deepseek.com"],
     ["QWEN_BASE_URL", "https://api.qwen.example.com/v1"],
+    ["QWEN_COMPATIBLE_BASE_URL", "https://api.qwen.example.com/v1"],
     ["DEEPSEEK_MODEL", "  "],
     ["QWEN_TTS_MODEL", ""],
   ])("rejects invalid %s values", (variable, value) => {
