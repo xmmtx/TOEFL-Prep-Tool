@@ -99,8 +99,11 @@ volumes:
   toefl-data:
 ```
 
+`env_file: .env` passes API keys to the server container only; do not put credentials in Compose YAML.
 Copy `.env.example` to `.env`, set `APP_PUBLIC_ORIGIN` to your HTTPS domain and add the model keys
-you need. Then run `docker compose up -d --build`. Configure your reverse proxy to use
+you need. `QWEN_BASE_URL` must match your Qwen key's region; optionally set
+`QWEN_COMPATIBLE_BASE_URL` to the Workspace-specific HTTPS origin for compatible endpoints. Then run
+`docker compose up -d --build`. Configure your reverse proxy to use
 `http://127.0.0.1:5180` and protect the whole site, including `/api/*`, with HTTPS and authentication.
 
 **Just want a look first?** Run `npm run demo` to see every screen of the app (the Dashboard's Band
@@ -115,13 +118,12 @@ The bank ships with Sets for all four sections.
 
 **What each piece adds:**
 
-- **Claude Code or the Codex CLI, logged in.** You need one of them to generate new Sets, and to score
-  Speaking and Writing: it runs the Arbiter, which writes the final Score Report. Either works on its
-  own.
-- **A Gemini API key** for Speaking scoring (transcription and one Judge), a Writing Judge, and
-  generating Speaking and Listening Sets.
-- **An OpenAI API key** for the second Speaking Judge, scene illustrations for new Speaking Sets, and
-  the OpenAI Writing Judge when Codex is not available.
+- **A DeepSeek API key or one logged-in CLI (Claude Code/Codex).** These routes handle text reasoning,
+  Set generation and arbitration. DeepSeek also supplies one Writing/Speaking Judge and locates focus
+  objects in new Speaking scene illustrations.
+- **A Qwen API key** for the other Judge, Speaking transcription and audio judging, Qwen TTS for new
+  Speaking/Listening Sets, and Qwen Image scene illustrations. Its key and API host must use the same
+  region.
 - **ffmpeg and ffprobe** on your `PATH`, for Speaking recordings and for generating Speaking and
   Listening Sets.
 
@@ -150,8 +152,9 @@ right for development and wrong in the middle of a Simulation.
 - **Reading and Listening** are scored on your machine against each Set's answer key, with a
   pre-written Explanation (錯題解析) per Item. Their Simulations are two-stage adaptive, like the
   real test: the Router Module's score picks an easier or a harder second module.
-- **Speaking and Writing** go to two independent AI Judges, Gemini and OpenAI. Speaking Judges hear
-  your recording, not just a transcript. An Arbiter, Claude or Codex, then commits its own score
+- **Speaking and Writing** go to two independent AI Judges, DeepSeek and Qwen. Qwen hears Speaking
+  recordings; DeepSeek judges the transcript and Delivery Report. An Arbiter, DeepSeek, Claude or
+  Codex, then commits its own score
   before reading the Judges' scores, and reconciles the three into a Score Report. The report has a
   0–5 score, the Deductions with quotes from your Response, a summary in Traditional Chinese, and a
   Model Rewrite built from your own ideas.
@@ -165,18 +168,15 @@ right for development and wrong in the middle of a Simulation.
 ## Cost
 
 - **Reading and Listening practice is free.** Scoring makes no network call.
-- **The Arbiter, Set generation and the Codex Writing Judge** run on your Claude or ChatGPT
-  subscription through its CLI. They use the subscription's quota, with no per-call charge.
-- **Speaking scoring** sends each recording to Gemini (transcription and one Judge) and to OpenAI's
-  audio Judge. A full Speaking Simulation is at most about four minutes of your speech. At the
-  price researched in July 2026 (about US$0.05 per audio minute,
-  [`docs/research/2026-07-28-audio-judge-apis.md`](docs/research/2026-07-28-audio-judge-apis.md)),
-  OpenAI's audio comes to roughly US$0.20 per Simulation, plus the Gemini calls on the same
-  recordings.
-- **Writing scoring** makes one paid Gemini call per essay. The OpenAI Judge costs nothing extra
-  while Codex is available.
-- **Generating Sets.** A Reading or Writing Set uses CLI calls only. A Speaking Set also renders 13
-  audio clips with Gemini and makes one OpenAI image call and one Gemini vision call. A Listening Set
+- **Reasoning and Set generation** use DeepSeek when configured, with Claude/Codex CLI fallback;
+  CLI calls use subscription quota, while DeepSeek and Qwen calls are billed by their providers.
+- **Speaking scoring** sends each recording to Qwen for transcription and audio judging, and sends its
+  transcript/Delivery Report to DeepSeek. A full Speaking Simulation can include several minutes of
+  audio, so check both provider dashboards for current rates.
+- **Writing scoring** calls both text Judges when configured and continues with one if the other fails;
+  usage is billed by each configured API.
+- **Generating Sets.** A Reading or Writing Set uses text reasoning calls. A Speaking Set also renders 13
+  audio clips with Qwen TTS and makes one Qwen Image call plus one DeepSeek vision call. A Listening Set
   renders one clip per Stimulus, so its count depends on the Set. A clip whose pace misses its range
   is rendered again. The Generate Sets dialog shows the cost as you choose, and a request for more
   than one Set asks first, with its call counts.

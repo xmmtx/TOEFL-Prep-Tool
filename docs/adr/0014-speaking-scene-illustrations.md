@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. Provider assignments are superseded by [ADR 0019](0019-deepseek-and-qwen-provider-split.md); prompt privacy, non-fatal scene behavior and canonical WebP publication remain in force.
 
 ## Context
 

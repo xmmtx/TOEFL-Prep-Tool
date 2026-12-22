@@ -88,7 +88,7 @@ volumes:
   toefl-data:
 ```
 
-将 `.env.example` 复制为 `.env`，把 `APP_PUBLIC_ORIGIN` 设置为你的 HTTPS 域名，并填写需要的模型密钥，然后运行 `docker compose up -d --build`。反向代理目标设为 `http://127.0.0.1:5180`，并用 HTTPS 和访问认证保护整个站点，包括 `/api/*`。
+Compose 通过 `env_file: .env` 只向应用容器注入 API 密钥；不要把密钥写进 YAML。将 `.env.example` 复制为 `.env`，把 `APP_PUBLIC_ORIGIN` 设置为你的 HTTPS 域名，并填写需要的模型密钥。`QWEN_BASE_URL` 必须与 Qwen Key 的地域一致；如使用 Workspace 专属兼容接口，可将 `QWEN_COMPATIBLE_BASE_URL` 设为对应的 HTTPS origin。然后运行 `docker compose up -d --build`。反向代理目标设为 `http://127.0.0.1:5180`，并用 HTTPS 和访问认证保护整个站点，包括 `/api/*`。
 
 **只想先看看？** 运行 `npm run demo`，即可浏览应用的各个页面，包括 Dashboard、带扣分标记的 Score Report 和 Full-Test Run 报告。演示数据包含三周虚构练习记录，不需要 API 密钥或 CLI。演示使用独立临时目录和端口，不会改动你的练习数据，详见 [docs/demo-data.md](docs/demo-data.md)。
 
@@ -96,9 +96,8 @@ volumes:
 
 **配置不同组件后可启用的功能：**
 
-- **已登录的 Claude Code 或 Codex CLI。** 至少需要其中一个来生成新 Set，以及为口语和写作评分；它们会运行 Arbiter，由 Arbiter 写出最终 Score Report。两者任选其一即可。
-- **Gemini API 密钥：**用于口语转录和一位 Judge、写作的一位 Judge，以及生成口语和听力 Set。
-- **OpenAI API 密钥：**用于第二位口语 Judge、新口语 Set 的场景插图，以及 Codex 不可用时的 OpenAI 写作 Judge。
+- **DeepSeek API 密钥或已登录的 Claude Code/Codex CLI。** 这些路由负责文本推理、生成 Set 和 Arbiter；DeepSeek 还负责一位口语/写作 Judge，并定位新口语场景插图中的对象。
+- **Qwen API 密钥：**用于另一位 Judge、口语转录与音频评分，以及生成口语/听力 Set 的语音和口语场景插图。Key 和 API host 必须使用相同地域。
 - **PATH 中的 ffmpeg 和 ffprobe：**用于口语录音，以及生成口语和听力 Set。
 
 应用中的 Setup checklist 会显示当前可用功能，以及缺少哪些配置会关闭哪些功能。也可以访问 <http://localhost:8787/api/setup-status> 查看。将密钥填入 `.env` 后重启应用。其他设置见 [`.env.example`](.env.example)。
@@ -121,7 +120,7 @@ volumes:
 ## 评分方式
 
 - **阅读和听力**在本机按 Set 的答案键评分，每个 Item 都有预先编写的 Explanation（错题解析）。Simulation 采用两阶段自适应流程：Router Module 的成绩决定第二个 Module 使用较低还是较高难度版本。
-- **口语和写作**由 Gemini 和 OpenAI 两位独立 AI Judge 评分。口语 Judge 会直接听录音，而不只看转录文本。之后由 Arbiter（Claude 或 Codex）先独立给分，再参考两位 Judge 的结果，生成 Score Report。报告包含 0–5 分、引用 Response 的 Deduction、繁体中文总结，以及基于你本人想法撰写的 Model Rewrite。
+- **口语和写作**由 DeepSeek 和 Qwen 两位独立 AI Judge 评分。Qwen 会听口语录音；DeepSeek 根据转录文本和 Delivery Report 评分。之后由 Arbiter（DeepSeek、Claude 或 Codex）先独立给分，再参考两位 Judge 的结果，生成 Score Report。报告包含 0–5 分、引用 Response 的 Deduction、繁体中文总结，以及基于你本人想法撰写的 Model Rewrite。
 - **Band Estimate** 只会在 Attempt 的每个 Item 都已评分（跳过的 Item 按 0 分计），且该科目需要的每种 Task Type 都有记录时生成。只有四科都有 Band Estimate 时才会显示 Overall band。
 
 完整流程见 [`docs/architecture.md`](docs/architecture.md)，设计决策见 [`docs/adr/`](docs/adr/)。
@@ -129,10 +128,10 @@ volumes:
 ## 费用
 
 - **阅读和听力练习免费。** 评分不会发出网络请求。
-- **Arbiter、Set 生成和 Codex 写作 Judge**通过 CLI 使用 Claude 或 ChatGPT 订阅额度，不按调用次数额外收费。
-- **口语评分**会将录音发送给 Gemini（转录和一位 Judge）以及 OpenAI 音频 Judge。一次完整口语 Simulation 最多约四分钟录音。按 2026 年 7 月调研价格估算（音频约每分钟 0.05 美元，[价格调研](docs/research/2026-07-28-audio-judge-apis.md)），OpenAI 音频部分每次 Simulation 约 0.20 美元，另加 Gemini 调用费用。
-- **写作评分**每篇作文会调用一次付费 Gemini。Codex 可用时，OpenAI Judge 不产生额外费用。
-- **生成 Set：**阅读或写作 Set 只使用 CLI 调用。口语 Set 还会通过 Gemini 生成 13 段音频，并调用一次 OpenAI 图像服务和一次 Gemini 视觉服务。听力 Set 按 Stimulus 数量生成音频；语速不符合范围的音频会重试。Generate Sets 对话框会显示预计费用；一次生成多个 Set 时会先列出调用次数并请求确认。
+- **文本推理和 Set 生成**会优先使用已配置的 DeepSeek API，并在失败时尝试 Claude/Codex CLI；CLI 使用订阅额度，DeepSeek 与 Qwen 调用则由对应服务商计费。
+- **口语评分**会将录音发送给 Qwen 转录并进行音频评分；配置 DeepSeek 时也会把转录与 Delivery Report 发给 DeepSeek。费用按当前服务商价格和录音时长计算，请查看各自控制台。
+- **写作评分**会调用已配置的 DeepSeek 和 Qwen 文本 Judge；一位 Judge 失败时仍可用另一位继续评分，按各自 API 用量计费。
+- **生成 Set：**阅读或写作 Set 使用文本推理调用。口语 Set 还会通过 Qwen TTS 生成 13 段音频，并调用一次 Qwen Image 和一次 DeepSeek 视觉接口。听力 Set 按 Stimulus 数量生成音频；语速不符合范围的音频会重试。Generate Sets 对话框会显示预计费用；一次生成多个 Set 时会先列出调用次数并请求确认。
 
 服务商价格可能变化，请以各服务商控制台显示为准。
 

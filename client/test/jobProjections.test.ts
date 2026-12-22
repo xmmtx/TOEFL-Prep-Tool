@@ -37,7 +37,7 @@ const SCORING_IDLE: ScoringJobProjection = frozen({
   stage: null,
   judgesDone: [],
   judgesFailed: [],
-  openaiJudgeProvider: null,
+  deepseekJudgeProvider: null,
   arbiterProvider: null,
   fallbackFrom: null,
   queuePosition: null,
@@ -89,7 +89,7 @@ describe("projectScoringJob", () => {
           judgesFailed: "nope" as unknown as string[],
           arbiterProvider: "claude",
           fallbackFrom: "claude",
-          openaiJudgeProvider: "codex",
+          deepseekJudgeProvider: "codex",
           queuePosition: 3,
         },
       }),
@@ -99,7 +99,7 @@ describe("projectScoringJob", () => {
       judgesFailed: [],
       arbiterProvider: "claude",
       fallbackFrom: null, // "fell back from claude to claude" is not a fallback
-      openaiJudgeProvider: "codex",
+      deepseekJudgeProvider: "codex",
       queuePosition: 3,
     });
   });

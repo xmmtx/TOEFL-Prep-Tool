@@ -20,7 +20,7 @@ One npm workspace repo, one process per side:
 ```text
  browser ── /api ──► localRequestGuard ──► routes ──► services ──► SQLite (data/db.sqlite)
  (client)            (local Host only)       │            │    └─► files (data/…)
-                                             │            ├─► Gemini / OpenAI HTTP (Judges, Ears,
+                                             │            ├─► DeepSeek / Qwen HTTP (Judges, Ears,
                                              │            │   TTS, images, vision)
                                              │            └─► reasoning route ─► claude -p / codex exec
                                              └─ 202 + job id for slow work; the client polls it
@@ -47,24 +47,24 @@ One npm workspace repo, one process per side:
 ### Judged: Speaking, Email, Academic Discussion
 
 ```text
- recording ─► upload ─► Ears ─► Judges (Gemini, OpenAI) ─► Arbiter ─► Score Report ─► Band Estimate
+ recording ─► upload ─► Qwen Ears ─► Judges (DeepSeek, Qwen) ─► Arbiter ─► Score Report ─► Band Estimate
  essay ──────────────────────►┘
 ```
 
 1. **Capture.** A Speaking recording is uploaded per Item. The server stores it, transcodes it with
-   ffmpeg, and hands it to a durable transcription job, which calls **Ears** (Gemini) for a verbatim
+  ffmpeg, and hands it to a durable transcription job, which calls **Ears** (Qwen Audio Understanding) for a verbatim
    transcript and a Delivery Report. A transient Ears failure retries on a growing delay; once the
    automatic budget is spent, the Item offers the User a Retry that re-uses the stored recording. An
    essay is sent in the score request and stored before anything else happens.
 2. **Scoring job.** When a Task Type's Responses are ready, the client posts them to `/score`, which
    answers `202` with a job id. When a transcription recovers after the client has moved on, the
    server enqueues the job itself. The job runs in the server, not in the request:
-   - Both **Judges** score each Response independently against the rubric. Speaking Judges hear the
-     recording itself (ADR 0002).
+   - Both **Judges** score each Response independently against the rubric. Qwen Omni hears the
+     Speaking recording itself; DeepSeek scores its transcript and Delivery Report.
    - If one Judge fails, scoring continues single-Judge and says so. If both fail, the Items are left
      rescorable.
    - The **Arbiter** commits its own rubric-anchored score before it reads the Judges' numbers, then
-     reconciles them (ADR 0001).
+     reconciles them. DeepSeek is tried first when configured, with Claude/Codex CLI fallbacks.
    - The Score Report commits together with the Judge Reports, in one transaction.
 3. **Completion.** A Drill or Writing Attempt completes through `/complete`. A Speaking Simulation
    ends with `POST /api/attempts/:id/capture-finished`: the server records which Items never arrived,
@@ -131,7 +131,7 @@ batch runs up to seven children at once, and each child is its own job.
    Reading and Listening, that each Item's key is the one right answer from its Stimulus; for Build
    a Sentence, that each Item's accepted answers are right, correcting them where they are not. A
    failing Item gets a bounded repair.
-4. **Render.** For Speaking and Listening, Gemini text-to-speech renders every clip, and each clip's
+4. **Render.** For Speaking and Listening, Qwen TTS renders every clip, and each clip's
    pace is measured from the audio file. A Speaking Set also gets a scene image and its focus regions
    (ADR 0014); either may fail without failing the Set.
 5. **Publish.** The Set JSON is staged and renamed into `data/question-sets/<kind>/`, so the bank
@@ -156,16 +156,17 @@ a Sentence gates.
 
 Model calls go to one of three places:
 
-| Work | First | Fallback | Never |
+| Work | First | Fallback | Notes |
 |---|---|---|---|
-| Plan, generate, verify, import, and the Arbiter (skill-backed) | Claude CLI | Codex CLI | OpenAI HTTP |
-| OpenAI text Judge (essays; Speaking Text Fallback) | Codex CLI | OpenAI HTTP | |
-| OpenAI speaking Judge | OpenAI audio HTTP | Text Fallback, only on a structural audio failure | |
-| Gemini Judges, Ears, TTS, image, vision | HTTP | (none) | |
+| Plan, generate, verify, import, and Arbiter | DeepSeek HTTP when configured | Claude CLI, then Codex CLI | Skill-backed prompt and schema validation remain server-owned. |
+| Writing Judge | DeepSeek HTTP | Qwen HTTP | A single successful Judge is enough to score. |
+| Speaking text Judge | DeepSeek HTTP | Qwen HTTP | Scores the transcript and Delivery Report. |
+| Speaking audio Judge and Ears | Qwen Omni / Qwen Audio Understanding HTTP | (none) | The independent DeepSeek Judge still receives text if Qwen audio fails. |
+| Speaking/Listening TTS and scene image | Qwen HTTP | (none) | Scene illustration and focus-region failures remain non-fatal to Set publication. |
+| Scene focus-region vision | DeepSeek HTTP | (none) | Receives an image Data URL and returns normalized boxes. |
 
-`OPENAI_TEXT_PRIMARY=http` makes the OpenAI text Judge HTTP-only. When both CLIs are unavailable,
-skill-backed work stops and reports both failures. Reading and Listening scoring needs no model at
-all.
+Reading and Listening deterministic scoring needs no model. Historical Gemini/OpenAI Judge labels,
+reports and diagnostic rows remain supported for stored data.
 
 The CLI side (`server/src/services/reasoning/`, ADRs 0003 and 0007) owns three things:
 
@@ -242,7 +243,7 @@ server/src/
   routes/               HTTP: sets, attempts, generate, stats, full-tests, drill-lab, media, setup-status
   routes/attempts.ts    Attempt lifecycle: create, upload, score, route, complete, review
   services/reasoning/   the CLI route: admission, circuit, process supervision, preflight
-  services/judges/      Gemini and OpenAI Judges and their prompts
+  services/judges/      DeepSeek and Qwen Judges and their prompts
   services/             everything else, by area:
     scoring             judgeEnsemble, scoreItems, scoringJobs, arbiter, ears, deterministicScoring,
                         bandEstimator, sectionEstimates, moduleRouter, fullTestRun

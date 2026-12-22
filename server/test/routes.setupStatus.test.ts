@@ -34,7 +34,7 @@ const checking = (provider: "claude" | "codex"): ProviderAvailabilitySnapshot =>
 const NOTHING: SetupStatusDeps = {
   providers: () => [checking("claude"), checking("codex")],
   preflight: () => ({ claude: { ok: false, kind: "missing-cli" }, codex: { ok: false, kind: "missing-cli" } }),
-  settings: () => ({ geminiApiKey: undefined, openaiApiKey: undefined, geminiJudgeModel: "", openaiJudgeModel: "", openaiTextPrimary: "codex" }),
+  settings: () => ({ deepseekApiKey: undefined, deepseekModel: "", qwenApiKey: undefined, qwenBaseUrl: undefined, qwenCompatibleBaseUrl: undefined }),
   onPath: () => false,
   rubricsSource: () => "rewritten",
   recheckClis: async () => undefined,
@@ -44,11 +44,11 @@ const EVERYTHING: SetupStatusDeps = {
   providers: () => [available("claude"), available("codex")],
   preflight: () => ({ claude: { ok: true }, codex: { ok: true } }),
   settings: () => ({
-    geminiApiKey: "AIza-real-looking-secret",
-    openaiApiKey: "sk-real-looking-secret",
-    geminiJudgeModel: "gemini-judge",
-    openaiJudgeModel: "openai-judge",
-    openaiTextPrimary: "codex",
+    deepseekApiKey: "deepseek-real-looking-secret",
+    deepseekModel: "deepseek-model",
+    qwenApiKey: "qwen-real-looking-secret",
+    qwenBaseUrl: "https://dashscope.aliyuncs.com",
+    qwenCompatibleBaseUrl: "https://dashscope.aliyuncs.com",
   }),
   onPath: () => true,
   rubricsSource: () => "rewritten",
@@ -69,10 +69,11 @@ describe("GET /api/setup-status", () => {
     expect(vm).toMatchObject({
       claudeCli: "not-installed",
       codexCli: "not-installed",
-      geminiApiKey: false,
-      openaiApiKey: false,
-      geminiJudgeModel: false,
-      openaiJudgeModel: false,
+      deepseekApiKey: false,
+      deepseekModel: false,
+      qwenApiKey: false,
+      qwenBaseUrl: false,
+      qwenCompatibleBaseUrl: false,
       ffmpeg: false,
       ffprobe: false,
       capabilities: {
@@ -88,20 +89,20 @@ describe("GET /api/setup-status", () => {
     ]);
     expect(disables(vm, "ffmpeg")).toEqual(["speaking-listening-generation", "speaking-scoring", "speaking-uploads"]);
     expect(disables(vm, "ffprobe")).toEqual(["speaking-listening-generation"]);
-    expect(disables(vm, "gemini-api-key")).toEqual(["speaking-listening-generation", "writing-scoring", "speaking-scoring"]);
-    expect(disables(vm, "openai-api-key")).toEqual(["writing-scoring"]);
+    expect(disables(vm, "deepseek-api-key")).toEqual(["reading-writing-generation", "writing-scoring"]);
+    expect(disables(vm, "qwen-api-key")).toEqual(["speaking-listening-generation", "writing-scoring", "speaking-scoring"]);
   });
 
   it("with everything present, turns every capability on and lists nothing, without echoing a key", async () => {
     const res = await buildSetupStatusRoutes(EVERYTHING).request("/");
     const text = await res.text();
     expect(text).not.toContain("secret");
-    expect(text).not.toContain("gemini-judge");
-    expect(text).not.toContain("openai-judge");
+    expect(text).not.toContain("deepseek-model");
+    expect(text).not.toContain("qwen-real-looking-secret");
     const vm = JSON.parse(text) as SetupStatusVM;
     expect(Object.values(vm.capabilities).every(Boolean)).toBe(true);
     expect(vm.missing).toEqual([]);
-    expect(vm).toMatchObject({ claudeCli: "ready", codexCli: "ready", geminiApiKey: true, openaiApiKey: true });
+    expect(vm).toMatchObject({ claudeCli: "ready", codexCli: "ready", deepseekApiKey: true, qwenApiKey: true });
   });
 
   it("lists a CLI the other one covers as missing but turning nothing off", async () => {
@@ -114,34 +115,33 @@ describe("GET /api/setup-status", () => {
     expect(vm.missing).toEqual([{ piece: "codex-cli", disables: [] }]);
   });
 
-  it("counts one Judge as enough for Writing, and the OpenAI one may run through Codex", async () => {
+  it("counts one Judge as enough for Writing", async () => {
     const vm = await status({
       ...EVERYTHING,
-      settings: () => ({ ...EVERYTHING.settings(), geminiApiKey: "", openaiApiKey: undefined }),
+      settings: () => ({ ...EVERYTHING.settings(), deepseekApiKey: undefined }),
     });
     expect(vm.capabilities["writing-scoring"]).toBe(true);
-    // Ears needs the Gemini key, so Speaking cannot be scored without it.
-    expect(vm.capabilities["speaking-scoring"]).toBe(false);
-    expect(disables(vm, "gemini-api-key")).toEqual(["speaking-listening-generation", "speaking-scoring"]);
-    expect(disables(vm, "openai-api-key")).toEqual([]);
+    expect(vm.capabilities["speaking-scoring"]).toBe(true);
+    expect(disables(vm, "deepseek-api-key")).toEqual([]);
   });
 
-  it("does not count Codex as the OpenAI Judge when OPENAI_TEXT_PRIMARY=http", async () => {
+  it("requires a configured Judge for Writing when both providers are absent", async () => {
     const vm = await status({
       ...EVERYTHING,
-      settings: () => ({ ...EVERYTHING.settings(), geminiApiKey: undefined, openaiApiKey: undefined, openaiTextPrimary: "http" }),
+      settings: () => ({ ...EVERYTHING.settings(), deepseekApiKey: undefined, qwenApiKey: undefined }),
     });
     expect(vm.capabilities["writing-scoring"]).toBe(false);
-    expect(disables(vm, "openai-api-key")).toEqual(["writing-scoring"]);
+    expect(disables(vm, "deepseek-api-key")).toContain("writing-scoring");
+    expect(disables(vm, "qwen-api-key")).toContain("writing-scoring");
   });
 
   it("treats a blank value as unset", async () => {
     const vm = await status({
       ...EVERYTHING,
-      settings: () => ({ ...EVERYTHING.settings(), geminiApiKey: "  ", openaiJudgeModel: " " }),
+      settings: () => ({ ...EVERYTHING.settings(), deepseekApiKey: "  ", qwenCompatibleBaseUrl: " " }),
     });
-    expect(vm.geminiApiKey).toBe(false);
-    expect(vm.openaiJudgeModel).toBe(false);
+    expect(vm.deepseekApiKey).toBe(false);
+    expect(vm.qwenCompatibleBaseUrl).toBe(false);
   });
 
   it("reports a CLI as checking until its boot check answers, without listing it as missing", async () => {

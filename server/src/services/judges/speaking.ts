@@ -21,7 +21,7 @@ export type { SpeakingJudgeItem };
 
 export type SpeakingJudgeResult = {
   report: JudgeReport;
-  mode: "audio" | "text-fallback";
+  mode: "audio" | "text" | "text-fallback";
   provider: "qwen-http" | "deepseek-http" | "gemini-http" | "openai-http" | "codex";
 };
 
@@ -61,7 +61,7 @@ export async function judgeSpeakingTextFallback(
   const fallbackPrompt = composeSpeakingJudgePrompt(
     input.taskType,
     input.items,
-    "text-fallback"
+    "text"
   );
   const report = await requestSpeakingReport("openai", fallbackPrompt, async (value) => {
     try {
@@ -81,7 +81,7 @@ export async function judgeSpeakingTextFallback(
   }, input.signal, delay);
   return {
     report: stamp(report, "deepseek", input.taskType),
-    mode: "text-fallback",
+    mode: "text",
     provider: "deepseek-http",
   };
 }

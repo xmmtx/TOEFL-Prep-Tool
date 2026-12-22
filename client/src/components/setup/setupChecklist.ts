@@ -38,15 +38,16 @@ const CAPABILITY_ORDER: readonly SetupCapability[] = [
 const PIECE_NAME: Record<SetupPiece, string> = {
   "claude-cli": "Claude Code",
   "codex-cli": "the Codex CLI",
-  "gemini-api-key": "a Gemini key",
-  "openai-api-key": "an OpenAI key",
-  "gemini-judge-model": "the Gemini Judge model",
-  "openai-judge-model": "the OpenAI Judge model",
+  "deepseek-api-key": "a DeepSeek API key",
+  "deepseek-model": "the DeepSeek model",
+  "qwen-api-key": "a Qwen API key",
+  "qwen-base-url": "the Qwen regional API host",
+  "qwen-compatible-base-url": "the Qwen-compatible API host",
   ffmpeg: "ffmpeg",
   ffprobe: "ffprobe",
 };
 
-/** Setup pieces named in a sentence: "Claude Code, a Gemini key and ffmpeg". */
+/** Setup pieces named in a sentence: "Claude Code, a Qwen API key and ffmpeg". */
 export function piecesPhrase(pieces: readonly SetupPiece[]): string {
   return joinAnd([...new Set(pieces)].map((piece) => PIECE_NAME[piece]));
 }
@@ -106,28 +107,29 @@ function cliRow(
     state,
     purpose: claude
       ? "Writes and checks new Sets, and writes each Speaking and Writing Score Report as the Arbiter."
-      : "Does Claude's work when Claude is unavailable, and runs the OpenAI Judge for essays.",
+      : "Does Claude's work when Claude is unavailable, and can provide a DeepSeek text Judge.",
     detail,
   };
 }
 
-function judgeRow(status: SetupStatus, family: "gemini" | "openai"): SetupRow {
-  const gemini = family === "gemini";
-  const keyPiece: SetupPiece = gemini ? "gemini-api-key" : "openai-api-key";
-  const modelPiece: SetupPiece = gemini ? "gemini-judge-model" : "openai-judge-model";
-  const hasKey = gemini ? status.geminiApiKey : status.openaiApiKey;
-  const hasModel = gemini ? status.geminiJudgeModel : status.openaiJudgeModel;
-  const keyName = gemini ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
-  const modelName = gemini ? "GEMINI_JUDGE_MODEL" : "OPENAI_JUDGE_MODEL";
-  const state = rowState(status, [keyPiece, modelPiece], hasKey && hasModel);
-  const covered = gemini
-    ? "The other Judge is set up, so scoring still runs."
-    : "Scoring runs with the Gemini Judge alone until it is added.";
-  const tail = consequence(state, turnsOff(status, [keyPiece, modelPiece]), covered);
-  const absent = [!hasKey && keyName, !hasModel && modelName].filter((name): name is string => Boolean(name));
+function judgeRow(status: SetupStatus, family: "deepseek" | "qwen"): SetupRow {
+  const deepseek = family === "deepseek";
+  const pieces: SetupPiece[] = deepseek
+    ? ["deepseek-api-key", "deepseek-model"]
+    : ["qwen-api-key", "qwen-base-url", "qwen-compatible-base-url"];
+  const values = deepseek
+    ? [[status.deepseekApiKey, "DEEPSEEK_API_KEY"], [status.deepseekModel, "DEEPSEEK_MODEL"]] as const
+    : [[status.qwenApiKey, "QWEN_API_KEY"], [status.qwenBaseUrl, "QWEN_BASE_URL"], [status.qwenCompatibleBaseUrl, "QWEN_COMPATIBLE_BASE_URL"]] as const;
+  const present = values.every(([isPresent]) => isPresent);
+  const state = rowState(status, pieces, present);
+  const covered = deepseek
+    ? "Qwen can cover judged writing while Claude or Codex handles text reasoning."
+    : "DeepSeek can cover Writing; Qwen is still needed for audio and generated speech.";
+  const tail = consequence(state, turnsOff(status, pieces), covered);
+  const absent = values.filter(([isPresent]) => !isPresent).map(([, name]) => name);
   const detail: Instruction =
     absent.length === 0
-      ? ["Key and Judge model are set."]
+      ? [deepseek ? "API key and model are set." : "API key and API hosts are set."]
       : [
           "Add ",
           ...absent.flatMap((name, i) => (i === 0 ? [{ code: name }] : [" and ", { code: name }])),
@@ -137,11 +139,11 @@ function judgeRow(status: SetupStatus, family: "gemini" | "openai"): SetupRow {
         ];
   return {
     key: family,
-    name: gemini ? "Gemini key" : "OpenAI key",
+    name: deepseek ? "DeepSeek API" : "Qwen API",
     state,
-    purpose: gemini
-      ? "One of the two Judges for Speaking and Writing, the transcriber for every recording, and the voices of new Speaking and Listening Sets."
-      : "The second, independent Judge for Speaking and Writing.",
+    purpose: deepseek
+      ? "Text reasoning and one of the Judges for Speaking and Writing."
+      : "The other Judge, Speaking transcription and audio judging, and voices for new Speaking and Listening Sets.",
     detail,
   };
 }
@@ -177,8 +179,8 @@ export function setupRows(status: SetupStatus): SetupRow[] {
       purpose: "Practise them and get a band right away.",
       detail: ["Scored on this machine against each Set's key. Needs no key and no sign-in."],
     },
-    judgeRow(status, "gemini"),
-    judgeRow(status, "openai"),
+    judgeRow(status, "deepseek"),
+    judgeRow(status, "qwen"),
     cliRow(status, "claude-cli", status.claudeCli, status.codexCli),
     cliRow(status, "codex-cli", status.codexCli, status.claudeCli),
     audioToolsRow(status),

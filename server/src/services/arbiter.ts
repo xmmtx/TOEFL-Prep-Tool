@@ -188,7 +188,7 @@ export type AggregateSpeakingInput = {
   openaiJudgeProvider?: "codex" | "openai-http";
   // Per-Judge mode (SpeakingJudgeResult.mode in judges/speaking.ts), passed into partA as evidence
   // framing, never a score, so the Arbiter can weigh a Text Fallback Judge's evidence accordingly.
-  modes?: Record<string, "audio" | "text-fallback">;
+  modes?: Record<string, "audio" | "text" | "text-fallback">;
 };
 
 /**

@@ -11,11 +11,11 @@ import { rubricsSource } from "../src/services/skillReferences.js";
 // the official rubric text), so they need not restart the server to see it.
 
 const SETTINGS = {
-  geminiApiKey: "key",
-  openaiApiKey: "key",
-  geminiJudgeModel: "gemini-judge",
-  openaiJudgeModel: "openai-judge",
-  openaiTextPrimary: "codex",
+  deepseekApiKey: "key",
+  deepseekModel: "deepseek-model",
+  qwenApiKey: "key",
+  qwenBaseUrl: "https://dashscope.aliyuncs.com",
+  qwenCompatibleBaseUrl: "https://dashscope.aliyuncs.com",
 } as const;
 
 /** A setup screen wired to a real provider state, with probes the test answers. */

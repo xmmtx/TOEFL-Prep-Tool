@@ -22,11 +22,11 @@ import type { PreflightOutcome, ProviderAvailabilitySnapshot } from "../services
 // adds a fresh run of both CLIs' auth checks, which otherwise run once, at boot.
 
 export type SetupSettings = {
-  geminiApiKey: string | undefined;
-  openaiApiKey: string | undefined;
-  geminiJudgeModel: string;
-  openaiJudgeModel: string;
-  openaiTextPrimary: "codex" | "http";
+  deepseekApiKey: string | undefined;
+  deepseekModel: string;
+  qwenApiKey: string | undefined;
+  qwenBaseUrl: string | undefined;
+  qwenCompatibleBaseUrl: string | undefined;
 };
 
 /**
@@ -123,10 +123,11 @@ const CAPABILITIES: readonly SetupCapability[] = [
 const PIECES: readonly SetupPiece[] = [
   "claude-cli",
   "codex-cli",
-  "gemini-api-key",
-  "openai-api-key",
-  "gemini-judge-model",
-  "openai-judge-model",
+  "deepseek-api-key",
+  "deepseek-model",
+  "qwen-api-key",
+  "qwen-base-url",
+  "qwen-compatible-base-url",
   "ffmpeg",
   "ffprobe",
 ];
@@ -135,25 +136,23 @@ type Requirement = SetupPiece | { all: Requirement[] } | { any: Requirement[] };
 
 // What each capability needs, read off the code paths that use each piece:
 // - Skill-backed reasoning (generation, verification, the Arbiter) routes Claude, then Codex.
-// - Speaking and Listening audio is Gemini TTS, converted by ffmpeg and measured with ffprobe.
-//   Scene images can fail without failing a Set, so the OpenAI key is not a generation requirement.
-// - Essay scoring proceeds with one Judge ("both judges failed" is the only Judge failure that
-//   stops it). The OpenAI text Judge runs on Codex first unless OPENAI_TEXT_PRIMARY=http, then on
-//   OpenAI HTTP with OPENAI_JUDGE_MODEL.
-// - Speaking scoring needs a transcript from Ears (Gemini key and Judge model). The Gemini speaking
-//   Judge needs the same pair, so with Ears present one Judge always is.
+// - Speaking and Listening audio uses Qwen TTS, converted by ffmpeg and measured with ffprobe.
+//   Scene images are optional, so their Qwen Image call does not gate Set generation.
+// - Essay scoring needs an Arbiter CLI and at least one of the DeepSeek and Qwen text Judges.
+// - Speaking scoring needs Qwen Ears, Qwen Omni audio judging, an Arbiter CLI and ffmpeg.
 // - Every Speaking upload is transcoded by ffmpeg before it is stored; ffprobe only reads its
 //   duration, and a failure there is tolerated.
-function requirements(openaiTextPrimary: SetupSettings["openaiTextPrimary"]): Record<SetupCapability, Requirement> {
-  const reasoningCli: Requirement = { any: ["claude-cli", "codex-cli"] };
-  const geminiJudge: Requirement = { all: ["gemini-api-key", "gemini-judge-model"] };
-  const openaiHttpJudge: Requirement = { all: ["openai-api-key", "openai-judge-model"] };
-  const openaiTextJudge: Requirement = openaiTextPrimary === "codex" ? { any: ["codex-cli", openaiHttpJudge] } : openaiHttpJudge;
+function requirements(): Record<SetupCapability, Requirement> {
+  const deepseek: Requirement = { all: ["deepseek-api-key", "deepseek-model"] };
+  const qwenJudge: Requirement = { all: ["qwen-api-key", "qwen-compatible-base-url"] };
+  const reasoningCli: Requirement = { any: [{ all: ["claude-cli"] }, { all: ["codex-cli"] }, deepseek] };
+  const anyJudge: Requirement = { any: [deepseek, qwenJudge] };
+  const qwenAudio: Requirement = { all: ["qwen-api-key", "qwen-base-url", "qwen-compatible-base-url"] };
   return {
     "reading-writing-generation": reasoningCli,
-    "speaking-listening-generation": { all: [reasoningCli, "gemini-api-key", "ffmpeg", "ffprobe"] },
-    "writing-scoring": { all: [reasoningCli, { any: [geminiJudge, openaiTextJudge] }] },
-    "speaking-scoring": { all: [reasoningCli, geminiJudge, "ffmpeg"] },
+    "speaking-listening-generation": { all: [reasoningCli, "qwen-api-key", "qwen-base-url", "ffmpeg", "ffprobe"] },
+    "writing-scoring": { all: [reasoningCli, anyJudge] },
+    "speaking-scoring": { all: [reasoningCli, qwenAudio, "ffmpeg"] },
     "speaking-uploads": "ffmpeg",
   };
 }
@@ -213,10 +212,11 @@ export function setupStatus(deps: SetupStatusDeps): SetupStatusVM {
   const pieces: Record<SetupPiece, boolean | "unknown"> = {
     "claude-cli": claudeCli === "checking" ? "unknown" : claudeCli === "ready",
     "codex-cli": codexCli === "checking" ? "unknown" : codexCli === "ready",
-    "gemini-api-key": isSet(settings.geminiApiKey),
-    "openai-api-key": isSet(settings.openaiApiKey),
-    "gemini-judge-model": isSet(settings.geminiJudgeModel),
-    "openai-judge-model": isSet(settings.openaiJudgeModel),
+    "deepseek-api-key": isSet(settings.deepseekApiKey),
+    "deepseek-model": isSet(settings.deepseekModel),
+    "qwen-api-key": isSet(settings.qwenApiKey),
+    "qwen-base-url": isSet(settings.qwenBaseUrl),
+    "qwen-compatible-base-url": isSet(settings.qwenCompatibleBaseUrl),
     ffmpeg: deps.onPath("ffmpeg"),
     ffprobe: deps.onPath("ffprobe"),
   };
@@ -225,7 +225,7 @@ export function setupStatus(deps: SetupStatusDeps): SetupStatusVM {
   const knownPresent = (piece: SetupPiece) => pieces[piece] === true;
   const notKnownMissing = (piece: SetupPiece) => pieces[piece] !== false;
 
-  const needs = requirements(settings.openaiTextPrimary);
+  const needs = requirements();
   const capabilities = Object.fromEntries(
     CAPABILITIES.map((capability) => [capability, satisfied(needs[capability], knownPresent)]),
   ) as Record<SetupCapability, boolean>;
@@ -237,10 +237,11 @@ export function setupStatus(deps: SetupStatusDeps): SetupStatusVM {
   return {
     claudeCli,
     codexCli,
-    geminiApiKey: pieces["gemini-api-key"] === true,
-    openaiApiKey: pieces["openai-api-key"] === true,
-    geminiJudgeModel: pieces["gemini-judge-model"] === true,
-    openaiJudgeModel: pieces["openai-judge-model"] === true,
+    deepseekApiKey: pieces["deepseek-api-key"] === true,
+    deepseekModel: pieces["deepseek-model"] === true,
+    qwenApiKey: pieces["qwen-api-key"] === true,
+    qwenBaseUrl: pieces["qwen-base-url"] === true,
+    qwenCompatibleBaseUrl: pieces["qwen-compatible-base-url"] === true,
     ffmpeg: pieces.ffmpeg === true,
     ffprobe: pieces.ffprobe === true,
     capabilities,

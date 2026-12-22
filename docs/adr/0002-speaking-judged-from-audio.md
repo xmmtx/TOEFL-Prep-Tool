@@ -1,5 +1,9 @@
 # Speaking is judged from the audio itself, not a transcript
 
+## Status
+
+Provider assignments and text-fallback behavior are superseded by [ADR 0019](0019-deepseek-and-qwen-provider-split.md). Qwen Omni remains the current audio Judge; historical fallback reports remain readable.
+
 ETS scores intelligibility, pace, and prosody — dimensions a transcript cannot carry, and ASR actively hides (it silently corrects mispronunciations). Both Judges therefore receive the user's actual recording (Gemini and OpenAI audio-capable models), while a separate Gemini "ears" call produces a verbatim transcript (disfluencies preserved) plus a structured Delivery Report for the UI diff view and the text-only Arbiter.
 
 ## Consequences

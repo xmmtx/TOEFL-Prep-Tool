@@ -45,7 +45,7 @@ export type JudgeSummary = {
   dimensions: JudgeDimension[];
   deductions: Deduction[];
   /** Speaking only: whether this Judge heard the recording or fell back to the transcript. */
-  mode?: "audio" | "text-fallback";
+  mode?: "audio" | "text" | "text-fallback";
 };
 
 /** What a scoring job's result carries for one Task Type. `taskType` is informational only. */

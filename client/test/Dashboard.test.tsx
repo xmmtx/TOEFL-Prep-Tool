@@ -69,10 +69,11 @@ const READY: SetupStatus = {
   rubrics: { source: "rewritten" },
   claudeCli: "ready",
   codexCli: "ready",
-  geminiApiKey: true,
-  openaiApiKey: true,
-  geminiJudgeModel: true,
-  openaiJudgeModel: true,
+  deepseekApiKey: true,
+  deepseekModel: true,
+  qwenApiKey: true,
+  qwenBaseUrl: true,
+  qwenCompatibleBaseUrl: true,
   ffmpeg: true,
   ffprobe: true,
   capabilities: {
@@ -90,8 +91,11 @@ const FRESH: SetupStatus = {
   ...READY,
   claudeCli: "not-installed",
   codexCli: "not-installed",
-  geminiApiKey: false,
-  openaiApiKey: false,
+  deepseekApiKey: false,
+  deepseekModel: true,
+  qwenApiKey: false,
+  qwenBaseUrl: true,
+  qwenCompatibleBaseUrl: true,
   capabilities: {
     "reading-writing-generation": false,
     "speaking-listening-generation": false,
@@ -102,8 +106,8 @@ const FRESH: SetupStatus = {
   missing: [
     { piece: "claude-cli", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
     { piece: "codex-cli", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
-    { piece: "gemini-api-key", disables: ["speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
-    { piece: "openai-api-key", disables: ["writing-scoring"] },
+    { piece: "deepseek-api-key", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
+    { piece: "qwen-api-key", disables: ["speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
   ],
 };
 
@@ -174,7 +178,7 @@ describe("Dashboard — first run", () => {
     const first = within(checks).getAllByRole("listitem")[0];
     expect(first).toHaveTextContent("Reading and Listening");
     expect(first).toHaveTextContent("Ready");
-    expect(within(checks).getByText("GEMINI_API_KEY")).toBeInTheDocument();
+    expect(within(checks).getByText("DEEPSEEK_API_KEY")).toBeInTheDocument();
   });
 
   it("says Writing and Speaking need setting up, rather than offering runs that cannot be scored", async () => {
@@ -237,7 +241,7 @@ describe("Dashboard — after the first Attempt", () => {
     renderDashboard();
     const button = await screen.findByRole("button", { name: "See what's missing" });
     expect(screen.queryByRole("link", { name: "Start Writing Simulation" })).toBeNull();
-    expect(screen.getByText(/Not set up: Claude Code, the Codex CLI, a Gemini key and an OpenAI key/)).toBeInTheDocument();
+    expect(screen.getByText(/Not set up: Claude Code, the Codex CLI, a DeepSeek API key and a Qwen API key/)).toBeInTheDocument();
 
     // Collapsed after the first Attempt; the suggestion opens it.
     expect(screen.queryByRole("list", { name: "Setup checks" })).not.toBeVisible();

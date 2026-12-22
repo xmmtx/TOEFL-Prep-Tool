@@ -20,7 +20,7 @@ export { composeJudgePrompt };
 
 export type JudgeFailureHint = "audio-structural";
 
-export type JudgeLabel = "gemini" | "openai" | "deepseek" | "qwen" | "gemini-vision";
+export type JudgeLabel = "gemini" | "openai" | "deepseek" | "qwen" | "gemini-vision" | "deepseek-vision";
 /** An HTTP status from the provider, or why no usable report came back. */
 export type JudgeStatus = number | "config" | "invalid-json" | "unavailable";
 

@@ -34,12 +34,12 @@ describe("suggestNext", () => {
   });
 
   it("says what is missing for a band-less section this machine cannot score, rather than skipping past it", () => {
-    const scorability = { ...READY, writing: { state: "blocked", missing: ["gemini-api-key", "openai-api-key"] } } satisfies Record<Section, Scorability>;
+    const scorability = { ...READY, writing: { state: "blocked", missing: ["deepseek-api-key", "qwen-api-key"] } } satisfies Record<Section, Scorability>;
     expect(suggestNext({ bands: { reading: 5, listening: 5 }, targets: TARGETS, scorability })).toEqual({
       kind: "unavailable",
       section: "writing",
       reason: "no-band",
-      missing: ["gemini-api-key", "openai-api-key"],
+      missing: ["deepseek-api-key", "qwen-api-key"],
     });
   });
 
@@ -100,10 +100,11 @@ function status(over: Partial<SetupStatusVM> = {}): SetupStatusVM {
   return {
     claudeCli: "ready",
     codexCli: "ready",
-    geminiApiKey: true,
-    openaiApiKey: true,
-    geminiJudgeModel: true,
-    openaiJudgeModel: true,
+    deepseekApiKey: true,
+    deepseekModel: true,
+    qwenApiKey: true,
+    qwenBaseUrl: true,
+    qwenCompatibleBaseUrl: true,
     ffmpeg: true,
     ffprobe: true,
     capabilities: {
@@ -143,7 +144,7 @@ describe("sectionScorability", () => {
 
   it("names the pieces that turn a section's scoring off", () => {
     const s = status({
-      geminiApiKey: false,
+      qwenApiKey: false,
       ffmpeg: false,
       capabilities: {
         "reading-writing-generation": true,
@@ -153,12 +154,12 @@ describe("sectionScorability", () => {
         "speaking-uploads": false,
       },
       missing: [
-        { piece: "gemini-api-key", disables: ["speaking-listening-generation", "speaking-scoring"] },
+        { piece: "qwen-api-key", disables: ["speaking-listening-generation", "speaking-scoring"] },
         { piece: "ffmpeg", disables: ["speaking-listening-generation", "speaking-scoring", "speaking-uploads"] },
       ],
     });
     expect(sectionScorability("writing", s)).toEqual({ state: "ready" });
-    expect(sectionScorability("speaking", s)).toEqual({ state: "blocked", missing: ["gemini-api-key", "ffmpeg"] });
+    expect(sectionScorability("speaking", s)).toEqual({ state: "blocked", missing: ["qwen-api-key", "ffmpeg"] });
   });
 
   it("is still checking when a capability is off but no piece is known to be missing", () => {

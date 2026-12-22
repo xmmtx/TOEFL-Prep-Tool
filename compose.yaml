@@ -1,13 +1,23 @@
 services:
   app:
-    image: crpi-icp3lopw4m28wge3.cn-shanghai.personal.cr.aliyuncs.com/xmmtx/toefl-prep-tool:latest
+    image: ${ACR_IMAGE:-toefl-prep-tool:local}
+    build:
+      context: .
+    init: true
+    env_file:
+      - .env
     environment:
-      APP_PUBLIC_ORIGIN: https://toefl.xm233.cn
+      NODE_ENV: production
+      PORT: "8787"
+      PREVIEW_HOST: 0.0.0.0
+      TOEFL_DATA_DIR: /app/data
+      APP_PUBLIC_ORIGIN: ${APP_PUBLIC_ORIGIN:?Set APP_PUBLIC_ORIGIN in .env}
     ports:
-      - "127.0.0.1:5180:5173"
+      - "127.0.0.1:${APP_PORT:-5180}:5173"
     volumes:
       - toefl-data:/app/data
     restart: unless-stopped
+    stop_grace_period: 45s
 
 volumes:
   toefl-data:

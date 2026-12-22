@@ -89,7 +89,7 @@ volumes:
   toefl-data:
 ```
 
-將 `.env.example` 複製為 `.env`，把 `APP_PUBLIC_ORIGIN` 設為你的 HTTPS 網域，並填入需要的模型金鑰，再執行 `docker compose up -d --build`。反向代理目標設為 `http://127.0.0.1:5180`，並以 HTTPS 和存取驗證保護整個網站，包括 `/api/*`。
+Compose 透過 `env_file: .env` 只把 API 金鑰注入 App container；不要把金鑰寫進 YAML。將 `.env.example` 複製為 `.env`，把 `APP_PUBLIC_ORIGIN` 設為你的 HTTPS 網域，並填入需要的模型金鑰。`QWEN_BASE_URL` 必須和 Qwen 金鑰的服務區域一致；若要使用 Workspace 專屬的相容介面，可把 `QWEN_COMPATIBLE_BASE_URL` 設成對應的 HTTPS origin。接著執行 `docker compose up -d --build`。反向代理目標設為 `http://127.0.0.1:5180`，並以 HTTPS 和存取驗證保護整個網站，包括 `/api/*`。
 
 **只想先看看？** 執行 `npm run demo`，就能看到 App 的每個畫面（Dashboard 的 Band Estimate、標出 Deduction 的 Score Report、Full-Test Run 的報告），裡面填好了三週的虛構練習紀錄，不需要 API 金鑰，也不需要 CLI。它使用自己的暫存目錄和自己的 port，不會動到你的練習資料，詳見 [docs/demo-data.md](docs/demo-data.md)。
 
@@ -97,9 +97,8 @@ volumes:
 
 **每多裝一樣，多出什麼功能：**
 
-- **已登入的 Claude Code 或 Codex CLI。** 要產生新的 Set、以及為口說和寫作評分，至少需要其中一個：它負責執行 Arbiter（仲裁者），由 Arbiter 寫出最後的 Score Report。兩者擇一即可。
-- **Gemini API 金鑰**：口說評分（逐字稿和其中一位 Judge）、一位寫作 Judge，以及產生口說和聽力的 Set。
-- **OpenAI API 金鑰**：第二位口說 Judge、新口說 Set 的情境插圖，以及 Codex 無法使用時的 OpenAI 寫作 Judge。
+- **DeepSeek API 金鑰，或已登入的 Claude Code/Codex CLI。** 這些路由負責文字推理、產生 Set 和 Arbiter；DeepSeek 也負責一位口說/寫作 Judge，並定位新口說情境插圖中的物件。
+- **Qwen API 金鑰**：另一位 Judge、口說轉錄和音訊評分，以及產生口說/聽力 Set 的語音和口說情境插圖。金鑰和 API host 必須使用相同區域。
 - **`PATH` 上的 ffmpeg 和 ffprobe**：口說錄音，以及產生口說和聽力的 Set。
 
 App 裡的 Setup checklist 會顯示哪些已經就緒，以及少了哪一項會關掉哪些功能。同一份報告也可以在 <http://localhost:8787/api/setup-status> 看到。把金鑰填進 `.env` 之後重新啟動。其他設定都寫在 [`.env.example`](.env.example) 裡。
@@ -122,7 +121,7 @@ App 裡的 Setup checklist 會顯示哪些已經就緒，以及少了哪一項�
 ## 評分方式
 
 - **閱讀和聽力**在你的電腦上依每個 Set 的答案評分，每個 Item（題目）都有預先寫好的 Explanation（錯題解析）。它們的 Simulation 和正式考試一樣是兩階段適性測驗：Router Module 的成績決定第二個 module 是較容易還是較難的那一個。
-- **口說和寫作**會送給兩位各自獨立的 AI Judge（評審）：Gemini 和 OpenAI。口說的 Judge 聽的是你的錄音，不只是逐字稿。接著由 Arbiter（Claude 或 Codex）先定下自己的分數，再看兩位 Judge 的分數，把三者整合成一份 Score Report。報告裡有 0–5 的分數、引用你 Response 原文的 Deduction、一段繁體中文總評，以及用你自己的想法寫成的 Model Rewrite。
+- **口說和寫作**交給兩位各自獨立的 AI Judge（評審）：DeepSeek 和 Qwen。Qwen 會聽口說錄音；DeepSeek 依轉錄文字和 Delivery Report 評分。接著由 Arbiter（DeepSeek、Claude 或 Codex）先定下自己的分數，再參考兩位 Judge 的分數，產出 Score Report。報告裡有 0–5 分數、引用 Response 原文的 Deduction、繁體中文總評，以及依照你本人想法寫成的 Model Rewrite。
 - **Band Estimate** 只有在一次 Attempt 的每個 Item 都評完分（跳過的 Item 以 0 分計）、而且涵蓋該科目的每一種 Task Type 時才會出現。Overall band（總級分）只有在四個科目都有 Band Estimate 時才會出現。
 
 完整流程見 [`docs/architecture.md`](docs/architecture.md)，各項決策的理由在 [`docs/adr/`](docs/adr/)。
@@ -130,10 +129,10 @@ App 裡的 Setup checklist 會顯示哪些已經就緒，以及少了哪一項�
 ## 費用
 
 - **閱讀和聽力的練習是免費的。** 評分不會發出任何網路請求。
-- **Arbiter、產生 Set 以及 Codex 寫作 Judge** 透過 CLI 使用你的 Claude 或 ChatGPT 訂閱。用的是訂閱的額度，不另外按次收費。
-- **口說評分**會把每段錄音送到 Gemini（逐字稿和一位 Judge）以及 OpenAI 的音訊 Judge。一次完整的口說 Simulation 最多大約是四分鐘的錄音。以 2026 年 7 月查到的價格計算（每分鐘音訊約 0.05 美元，[`docs/research/2026-07-28-audio-judge-apis.md`](docs/research/2026-07-28-audio-judge-apis.md)），OpenAI 的音訊費用大約是每次 Simulation 0.20 美元，另外加上 Gemini 處理同一批錄音的費用。
-- **寫作評分**每篇文章會發出一次付費的 Gemini 呼叫。只要 Codex 可用，OpenAI Judge 不會產生額外費用。
-- **產生 Set。** 閱讀或寫作的 Set 只用到 CLI 呼叫。口說的 Set 另外會用 Gemini 合成 13 段音訊，並發出一次 OpenAI 的圖片呼叫和一次 Gemini 的視覺呼叫。聽力的 Set 每個 Stimulus（題目素材）合成一段音訊，所以數量依 Set 而定。語速不在範圍內的音訊會重新合成一次。Generate Sets 對話框會在你選擇時顯示費用；一次要求超過一個 Set 時，會先列出呼叫次數並向你確認。
+- **文字推理和 Set 產生**會優先使用已設定的 DeepSeek API，失敗時再嘗試 Claude/Codex CLI；CLI 使用訂閱額度，DeepSeek 與 Qwen 呼叫則由各服務商依用量計費。
+- **口說評分**會把錄音送到 Qwen 轉錄並進行音訊評分；若有設定 DeepSeek，也會把逐字稿與 Delivery Report 送給 DeepSeek。費用依服務商當下價格和錄音長度計算，請查看各自的控制台。
+- **寫作評分**會呼叫已設定的 DeepSeek 和 Qwen 文字 Judge；其中一位失敗時，另一位仍可完成評分，分別依 API 用量計費。
+- **產生 Set。** 閱讀或寫作 Set 使用文字推理呼叫。口說 Set 另外會透過 Qwen TTS 產生 13 段音訊，並各呼叫一次 Qwen Image 和 DeepSeek 視覺介面。聽力 Set 依 Stimulus 數量產生音訊；語速不在範圍內的音訊會重試。Generate Sets 對話框會顯示預估費用；一次要求多個 Set 時會先列出呼叫次數並請你確認。
 
 各家的價格會變動，請以你在各家後台看到的為準。
 

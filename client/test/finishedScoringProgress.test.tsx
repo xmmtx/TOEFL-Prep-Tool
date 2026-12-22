@@ -14,7 +14,7 @@ const FRESH: ScoringJobProjection = {
   stage: null,
   judgesDone: [],
   judgesFailed: [],
-  openaiJudgeProvider: null,
+  deepseekJudgeProvider: null,
   arbiterProvider: null,
   fallbackFrom: null,
   queuePosition: null,
@@ -55,7 +55,7 @@ describe("a finished scoring job opened fresh", () => {
       itemIds: ["email-1"],
       stage: "aggregating",
       status: "running",
-      progress: { judgesDone: ["openai", "gemini"], judgesFailed: [], openaiJudgeProvider: "codex", arbiterProvider: "claude" },
+      progress: { judgesDone: ["openai", "gemini"], judgesFailed: [], deepseekJudgeProvider: "codex", arbiterProvider: "claude" },
     };
     const live = projectScoringJob(FRESH, { phase: "polling", snapshot: running, startError: null });
     const done = projectScoringJob(live, {

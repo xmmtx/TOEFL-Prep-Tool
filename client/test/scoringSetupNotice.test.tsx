@@ -55,7 +55,7 @@ vi.mock("../src/hooks/useScoringJob", async () => {
         stage: null,
         judgesDone: [],
         judgesFailed: ["gemini", "openai"],
-        openaiJudgeProvider: null,
+        deepseekJudgeProvider: null,
         arbiterProvider: null,
         fallbackFrom: null,
         queuePosition: null,
@@ -74,10 +74,11 @@ vi.mock("../src/hooks/useScoringJob", async () => {
 const NOTHING_CONFIGURED: SetupStatusVM = {
   claudeCli: "not-installed",
   codexCli: "not-installed",
-  geminiApiKey: false,
-  openaiApiKey: false,
-  geminiJudgeModel: false,
-  openaiJudgeModel: false,
+  deepseekApiKey: false,
+  deepseekModel: true,
+  qwenApiKey: false,
+  qwenBaseUrl: true,
+  qwenCompatibleBaseUrl: true,
   ffmpeg: true,
   ffprobe: true,
   capabilities: {
@@ -89,7 +90,8 @@ const NOTHING_CONFIGURED: SetupStatusVM = {
   },
   missing: [
     { piece: "claude-cli", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
-    { piece: "gemini-api-key", disables: ["speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
+    { piece: "deepseek-api-key", disables: ["reading-writing-generation", "writing-scoring"] },
+    { piece: "qwen-api-key", disables: ["speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
   ],
   rubrics: { source: "rewritten" },
 } as SetupStatusVM;
@@ -97,7 +99,7 @@ const NOTHING_CONFIGURED: SetupStatusVM = {
 const ALL_SET_UP: SetupStatusVM = {
   ...NOTHING_CONFIGURED,
   claudeCli: "ready",
-  geminiApiKey: true,
+  qwenApiKey: true,
   capabilities: {
     "reading-writing-generation": true,
     "speaking-listening-generation": true,
@@ -399,7 +401,7 @@ describe("after scoring fails on a machine that is not set up", () => {
               stage: null,
               judgesDone: [],
               judgesFailed: [],
-              openaiJudgeProvider: null,
+              deepseekJudgeProvider: null,
               arbiterProvider: null,
               fallbackFrom: null,
               queuePosition: null,

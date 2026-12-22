@@ -437,7 +437,7 @@ async function scoreSpeaking(
   session.persist((writes) => replaceJudgeReports(writes, requestedIds.filter((id) => !committed.has(id))));
 
   // Tells the Arbiter which Judges scored from the transcript (Text Fallback) rather than the audio.
-  const modes: Record<string, "audio" | "text-fallback"> = {};
+  const modes: Record<string, "audio" | "text" | "text-fallback"> = {};
   for (const f of fulfilled) modes[f.judge] = f.value.mode;
 
   const report: ScoreReport = await arbitrateNeutrally(

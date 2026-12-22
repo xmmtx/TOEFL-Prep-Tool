@@ -108,7 +108,7 @@ export interface ItemVM {
 
 // What judge_reports.report_json holds: the JudgeReport plus, for Speaking, whether the Judge heard the
 // audio or scored in Text Fallback.
-export type PersistedJudgeReport = JudgeReport & { mode?: "audio" | "text-fallback" };
+export type PersistedJudgeReport = JudgeReport & { mode?: "audio" | "text" | "text-fallback" };
 
 export type ReasoningProvider = "claude" | "codex" | "openai-http" | "deepseek-http" | "qwen-http";
 
@@ -174,7 +174,7 @@ export interface ReasoningStatusVM {
 export interface JudgeReportVM {
   itemId: string;
   judge: "gemini" | "openai" | "deepseek" | "qwen";
-  mode?: "audio" | "text-fallback";
+  mode?: "audio" | "text" | "text-fallback";
   // Parsed report_json; null when the persisted JSON is corrupt (defensive — never 500s).
   report: PersistedJudgeReport | null;
 }
@@ -758,10 +758,11 @@ export type SetupCliState =
 export type SetupPiece =
   | "claude-cli"
   | "codex-cli"
-  | "gemini-api-key"
-  | "openai-api-key"
-  | "gemini-judge-model"
-  | "openai-judge-model"
+  | "deepseek-api-key"
+  | "deepseek-model"
+  | "qwen-api-key"
+  | "qwen-base-url"
+  | "qwen-compatible-base-url"
   | "ffmpeg"
   | "ffprobe";
 
@@ -791,10 +792,11 @@ export type RubricSource = "rewritten" | "official";
 export interface SetupStatusVM {
   claudeCli: SetupCliState;
   codexCli: SetupCliState;
-  geminiApiKey: boolean;
-  openaiApiKey: boolean;
-  geminiJudgeModel: boolean;
-  openaiJudgeModel: boolean;
+  deepseekApiKey: boolean;
+  deepseekModel: boolean;
+  qwenApiKey: boolean;
+  qwenBaseUrl: boolean;
+  qwenCompatibleBaseUrl: boolean;
   ffmpeg: boolean;
   ffprobe: boolean;
   /** True only when everything the capability needs is known to be present. */

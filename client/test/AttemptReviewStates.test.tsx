@@ -289,7 +289,7 @@ describe("live scoring progress", () => {
     stage: "aggregating",
     judgesDone: ["gemini", "openai"],
     judgesFailed: [],
-    openaiJudgeProvider: null,
+    deepseekJudgeProvider: null,
     arbiterProvider: "claude" as const,
     fallbackFrom: null,
     elapsedMs: 42_000,

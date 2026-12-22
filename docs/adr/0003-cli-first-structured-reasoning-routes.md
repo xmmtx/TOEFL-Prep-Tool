@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially superseded by [ADR 0007](0007-adaptive-protected-reasoning-admission.md). ADR 0007 replaces this decision's concurrency-one queues, fixed circuit policy, and Claude scoring budget. The route matrix, fallback boundaries, and subscription-first intent below remain in force.
+Partially superseded by [ADR 0007](0007-adaptive-protected-reasoning-admission.md) and [ADR 0019](0019-deepseek-and-qwen-provider-split.md). ADR 0007 replaces the concurrency-one queues, fixed circuit policy, and Claude scoring budget. ADR 0019 replaces this document's provider route matrix; the CLI admission, isolation, diagnostics and fallback-boundary principles remain relevant.
 
 ## Context
 

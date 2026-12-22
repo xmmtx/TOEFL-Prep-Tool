@@ -60,7 +60,7 @@ vi.mock("../src/hooks/useScoringJob", async () => {
         stage: null,
         judgesDone: [],
         judgesFailed: [],
-        openaiJudgeProvider: null,
+        deepseekJudgeProvider: null,
         arbiterProvider: null,
         fallbackFrom: null,
         queuePosition: null,

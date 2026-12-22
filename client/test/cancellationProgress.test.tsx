@@ -66,7 +66,7 @@ const scoringJob = (overrides: Partial<ScoringProgressJob>): ScoringProgressJob 
   stage: "judging",
   judgesDone: [],
   judgesFailed: [],
-  openaiJudgeProvider: null,
+  deepseekJudgeProvider: null,
   arbiterProvider: null,
   fallbackFrom: null,
   queuePosition: null,

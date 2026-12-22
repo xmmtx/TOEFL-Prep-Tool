@@ -1,5 +1,9 @@
 # Multi-judge ensemble with Claude as arbiter
 
+## Status
+
+Provider assignments are superseded by [ADR 0019](0019-deepseek-and-qwen-provider-split.md). The two-Judge, score-then-reconcile contract remains in force.
+
 Auto-scoring needs to be trustworthy enough to track real progress, but any single LLM scorer is noisy and hard to calibrate. We score every AI-scored Response with two independent Judges from different model families (Gemini and OpenAI, flagship audio-capable tiers, paid keys), then have Claude — running headlessly via `claude -p` with the project's rubric-bearing skills, free on the existing subscription — act as Arbiter using score-then-reconcile in a single call: it commits its own rubric-anchored score with cited evidence *before* the output section that reveals and reconciles the Judges' numbers, to mitigate anchoring on their average.
 
 ## Considered Options

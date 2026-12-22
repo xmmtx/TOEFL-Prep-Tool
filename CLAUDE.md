@@ -58,10 +58,10 @@ when it records a decision.
   `WritingDrill.test.tsx`, `WritingSimulation.test.tsx`, `AttemptReviewStates.test.tsx`.
 - Score-bearing state (Item results, Score Reports, estimates, API responses, UI) names no provider.
   Two exceptions, and only these:
-  - item-level `selfArbitrated`, set when Codex wrote both the OpenAI Judge Report and the
-    arbitration: the UI discloses it and the score still counts;
+  - item-level `selfArbitrated`, set when the same provider wrote a Judge Report and the
+    arbitration: the UI discloses it and the score still counts (historical OpenAI reports remain);
   - a scoring job's progress while the job is queued or running (`GET
-    /api/attempts/:id/score-jobs/:jobId`): `arbiterProvider`, `openaiJudgeProvider` and
+    /api/attempts/:id/score-jobs/:jobId`): `arbiterProvider`, `deepseekJudgeProvider` and
     `fallbackFrom` let the UI say "Claude is arbitrating" or "Waiting for a slot with Claude". The
     write that ends the job removes them, and no progress write lands after it
     (`db/stores/scoring.ts`; migration 5 cleared the rows that ended earlier).
@@ -183,11 +183,11 @@ when it records a decision.
 
 ### Reasoning route and spawned CLIs
 
-- Skill-backed work (plan, generate, verify, import, the Arbiter) runs Claude CLI, then Codex CLI,
-  and never OpenAI HTTP. The OpenAI text Judge runs Codex, then OpenAI HTTP
-  (`OPENAI_TEXT_PRIMARY=http`: HTTP only). The OpenAI speaking Judge is audio over HTTP and enters
-  Text Fallback only on a 400, 415 or 422 whose error names the audio input, never on 404, 408, 429,
-  5xx or auth. Gemini, TTS, images and vision are HTTP (ADR 0003). `reasoning.router.test.ts`, `judges.speaking.test.ts`.
+- Skill-backed work (plan, generate, verify, import, the Arbiter) tries DeepSeek HTTP when configured,
+  then Claude CLI and Codex CLI. Text Judges use DeepSeek and Qwen HTTP. Qwen Omni is the Speaking
+  audio Judge; Qwen Audio Understanding is Ears; Qwen TTS and Qwen Image handle new audio and scenes;
+  DeepSeek vision locates scene objects. Historical Gemini/OpenAI report labels and diagnostic rows
+  remain readable. `reasoning.router.test.ts`, `judges.speaking.test.ts`.
 - A queue position is reported only for a request that cannot start at once (queued in the
   scheduler, or held by an open circuit, which reports 0), and counts the requests of its family
   queued ahead of it, never those running. It is not an ETA. `running` is reported only when the

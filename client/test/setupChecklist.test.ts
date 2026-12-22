@@ -11,10 +11,11 @@ const FRESH: SetupStatus = {
   rubrics: { source: "rewritten" },
   claudeCli: "not-installed",
   codexCli: "not-installed",
-  geminiApiKey: false,
-  openaiApiKey: false,
-  geminiJudgeModel: true,
-  openaiJudgeModel: true,
+  deepseekApiKey: false,
+  deepseekModel: true,
+  qwenApiKey: false,
+  qwenBaseUrl: true,
+  qwenCompatibleBaseUrl: true,
   ffmpeg: true,
   ffprobe: true,
   capabilities: {
@@ -27,8 +28,8 @@ const FRESH: SetupStatus = {
   missing: [
     { piece: "claude-cli", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
     { piece: "codex-cli", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
-    { piece: "gemini-api-key", disables: ["speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
-    { piece: "openai-api-key", disables: ["writing-scoring"] },
+    { piece: "deepseek-api-key", disables: ["reading-writing-generation", "speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
+    { piece: "qwen-api-key", disables: ["speaking-listening-generation", "writing-scoring", "speaking-scoring"] },
   ],
 };
 
@@ -36,8 +37,8 @@ const ALL_READY: SetupStatus = {
   ...FRESH,
   claudeCli: "ready",
   codexCli: "ready",
-  geminiApiKey: true,
-  openaiApiKey: true,
+  deepseekApiKey: true,
+  qwenApiKey: true,
   capabilities: {
     "reading-writing-generation": true,
     "speaking-listening-generation": true,
@@ -62,11 +63,11 @@ describe("setupRows", () => {
   });
 
   it("names the env variable to add for a missing key, and what is off until then", () => {
-    const gemini = row(FRESH, "gemini");
-    expect(gemini.state).toBe("missing");
-    expect(gemini.detail).toContainEqual({ code: "GEMINI_API_KEY" });
-    expect(text(gemini.detail)).toMatch(/restart the server/);
-    expect(text(gemini.detail)).toMatch(/no Writing scoring/);
+    const qwen = row(FRESH, "qwen");
+    expect(qwen.state).toBe("missing");
+    expect(qwen.detail).toContainEqual({ code: "QWEN_API_KEY" });
+    expect(text(qwen.detail)).toMatch(/restart the server/);
+    expect(text(qwen.detail)).toMatch(/no Writing scoring/);
   });
 
   it("says one reasoning CLI is enough when neither is set up", () => {

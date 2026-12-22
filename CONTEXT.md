@@ -89,7 +89,7 @@ _Avoid_: answer, submission
 ### Scoring
 
 **Judge**:
-One LLM family (Gemini or OpenAI) that scores a Response against the Task Type's rubric independently of the other. The rubric is this project's own description of ETS's published criteria, or ETS's official text where a User has installed it locally (docs/official-rubrics.md, docs/adr/0013).
+One LLM family (DeepSeek or Qwen) that scores a Response against the Task Type's rubric independently of the other. Qwen hears Speaking recordings; DeepSeek scores the transcript and Delivery Report. Writing Judges receive essay text. Historical Judge Reports may still carry the retired Gemini or OpenAI labels. The rubric is this project's own description of ETS's published criteria, or ETS's official text where a User has installed it locally (docs/official-rubrics.md, docs/adr/0013).
 _Avoid_: scorer, grader
 
 **Judge Report**:
@@ -97,7 +97,7 @@ A Judge's structured output for a Response: per-dimension 0–5, evidence quotes
 _Avoid_: score result
 
 **Ears**:
-The Gemini call that transcribes a spoken Response verbatim (disfluencies preserved) and produces its Delivery Report.
+The Qwen Audio Understanding call that transcribes a spoken Response verbatim (disfluencies preserved) and produces its Delivery Report.
 _Avoid_: transcription service, ASR
 
 **Delivery Report**:
@@ -105,15 +105,15 @@ Structured audio observations for a spoken Response (pace, pauses, intelligibili
 _Avoid_: audio analysis
 
 **Text Fallback**:
-The OpenAI speaking Judge's degraded mode: it scores from the transcript + Delivery Report instead of the audio, after its audio call fails structurally. Flagged per Judge Report.
+The retired OpenAI speaking Judge's degraded mode: it scores from the transcript + Delivery Report instead of the audio, after its audio call fails structurally. Historical Reports keep this label; the current DeepSeek text Judge is a normal Judge mode, not a fallback.
 _Avoid_: silent degradation, backup mode
 
 **Arbiter**:
-The scoring role that first commits its own rubric-anchored score and then reconciles it with the Judge Reports. Claude normally fills the role; Codex may fill it when Claude is unavailable.
+The scoring role that first commits its own rubric-anchored score and then reconciles it with the Judge Reports. DeepSeek is tried first when configured; Claude and Codex are the CLI fallbacks.
 _Avoid_: aggregator, meta-judge
 
 **Self-Arbitration**:
-The availability-first degraded mode where Codex may arbitrate a Response even when Codex also authored its OpenAI Judge Report. Continuity is preferred over model-role independence; the Score Report records this state, review history discloses it, and the score still contributes normally to Band Estimates.
+The availability-first degraded mode where one model may both write a Judge Report and arbitrate a Response. Historical instances include Codex authoring the OpenAI Judge Report and then arbitrating; the Score Report records this state, review history discloses it, and the score still contributes normally to Band Estimates.
 _Avoid_: describing the result as fully independent, hiding the state after scoring, excluding it from progress calculations
 
 **Score Report**:

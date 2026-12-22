@@ -9,12 +9,16 @@ only `127.0.0.1:5180` on the host by default, for a host reverse proxy such as B
 1. Copy `.env.example` to `.env`.
 2. Set `APP_PUBLIC_ORIGIN` to the exact HTTPS origin configured in Baota, for example
    `https://practice.example.com` (no path or trailing route).
-3. Set the model API keys you intend to use. Keep `.env` private; it is ignored by git and excluded
-   from the Docker build context.
+3. Set `DEEPSEEK_API_KEY` and `QWEN_API_KEY` in `.env`. Keep the file private; Compose passes it only
+   to the application container, and it is ignored by git and excluded from the Docker build context.
+   `QWEN_BASE_URL` must match the Qwen key's service region. To use a Workspace-specific
+   OpenAI-compatible endpoint, set `QWEN_COMPATIBLE_BASE_URL` to that HTTPS origin; otherwise it
+   inherits `QWEN_BASE_URL`.
 4. Configure Baota to proxy to `http://127.0.0.1:5180`. Enable HTTPS and its access-password feature
    for the entire site, including every `/api/*` route. Preserve the request Host and Origin headers.
 
-The app accepts the configured origin only when `APP_PUBLIC_ORIGIN` is set. This is an origin
+The model keys stay in the server container; they are not exposed through the client bundle. The app
+accepts the configured origin only when `APP_PUBLIC_ORIGIN` is set. This is an origin
 allow-list, not authentication. The reverse proxy must protect the whole app, and the published
 Docker port must remain bound to host loopback. Do not expose port 5173 or 8787 directly to the
 Internet.

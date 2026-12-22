@@ -60,12 +60,12 @@ export type SpeakingJudgeItem = {
 };
 
 // mode "audio" (the default) tells the Judge the attached recordings are the primary evidence, over
-// the ASR transcript (ADR 0002). mode "text-fallback" is for Text Fallback, where no audio is sent:
-// it replaces that sentence with a no-audio note, so the Judge cannot claim to have listened.
+// the ASR transcript (ADR 0002). Both text modes send no audio; "text-fallback" identifies the
+// historical fallback path, while "text" is regular transcript scoring.
 export function composeSpeakingJudgePrompt(
   taskType: "listen_repeat" | "interview",
   items: SpeakingJudgeItem[],
-  mode: "audio" | "text-fallback" = "audio"
+  mode: "audio" | "text" | "text-fallback" = "audio"
 ): string {
   const dims = SPEAKING_DIMENSIONS[taskType];
   const itemBlocks = items.map((item) => {

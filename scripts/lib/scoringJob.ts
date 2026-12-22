@@ -8,7 +8,7 @@ export type ListenRepeatScoreResponse = {
   report: ScoreReport;
   judges: {
     judge: "gemini" | "openai";
-    mode: "audio" | "text-fallback";
+    mode: "audio" | "text" | "text-fallback";
     items: { itemId: string; score: number }[];
   }[];
   judgesFailed: string[];
@@ -21,7 +21,7 @@ const ListenRepeatScoreResponseSchema = z.object({
   judges: z.array(
     z.object({
       judge: z.enum(["gemini", "openai"]),
-      mode: z.enum(["audio", "text-fallback"]),
+      mode: z.enum(["audio", "text", "text-fallback"]),
       items: z.array(
         z.object({
           itemId: z.string(),

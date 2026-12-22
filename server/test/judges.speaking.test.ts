@@ -753,7 +753,7 @@ describe("DeepSeek speaking text Judge", () => {
     const result = await judgeSpeaking("openai", { taskType: "listen_repeat", items }, { fetchImpl: fetchImpl as never });
 
     expect(result.provider).toBe("deepseek-http");
-    expect(result.mode).toBe("text-fallback");
+    expect(result.mode).toBe("text");
     expect(result.report.judge).toBe("deepseek");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
